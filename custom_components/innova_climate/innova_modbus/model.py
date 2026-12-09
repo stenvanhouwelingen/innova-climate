@@ -87,17 +87,23 @@ class InnovaData:
         if 0 in registers:
             raw_t1 = cls._to_signed_16(registers[0])
             t1 = raw_t1 * 0.1
-            data.room_temperature = round(t1, 1) if TEMP_MIN_VALID <= t1 <= TEMP_MAX_VALID else None
+            data.room_temperature = (
+                round(t1, 1) if TEMP_MIN_VALID <= t1 <= TEMP_MAX_VALID else None
+            )
 
         if 1 in registers:
             raw_t2 = cls._to_signed_16(registers[1])
             t2 = raw_t2 * 0.1
-            data.inlet_water_temp_t2 = round(t2, 1) if TEMP_MIN_VALID <= t2 <= TEMP_MAX_VALID else None
+            data.inlet_water_temp_t2 = (
+                round(t2, 1) if TEMP_MIN_VALID <= t2 <= TEMP_MAX_VALID else None
+            )
 
         if 2 in registers:
             raw_t3 = cls._to_signed_16(registers[2])
             t3 = raw_t3 * 0.1
-            data.coil_water_temp_t3 = round(t3, 1) if TEMP_MIN_VALID <= t3 <= TEMP_MAX_VALID else None
+            data.coil_water_temp_t3 = (
+                round(t3, 1) if TEMP_MIN_VALID <= t3 <= TEMP_MAX_VALID else None
+            )
 
         if 20 in registers:
             rh = registers[20] * 0.1
@@ -158,8 +164,14 @@ class InnovaData:
             data.alarm_active = bool(status & (1 << 8))
 
             # Probes presence flags
-            data.t2_probe_present = (data.inlet_water_temp_t2 is not None) and not bool(status & (1 << 12))
-            data.t3_probe_present = (data.coil_water_temp_t3 is not None) and not bool(status & (1 << 13)) and not bool(status & (1 << 14))
+            data.t2_probe_present = (data.inlet_water_temp_t2 is not None) and not bool(
+                status & (1 << 12)
+            )
+            data.t3_probe_present = (
+                (data.coil_water_temp_t3 is not None)
+                and not bool(status & (1 << 13))
+                and not bool(status & (1 << 14))
+            )
 
             # Action & Fan Status determination (checking Standby, Antifreeze, and Fan-Stop bits before loop bits)
             if not data.power_on or (status & (1 << 10)):
@@ -180,15 +192,21 @@ class InnovaData:
                     data.status_description = "Idle (Waiting for water)"
 
                 if status & (1 << 2):
-                    data.fan_status_description = "Stopped (Water unsuitable for cooling)"
+                    data.fan_status_description = (
+                        "Stopped (Water unsuitable for cooling)"
+                    )
                 elif status & (1 << 3):
-                    data.fan_status_description = "Stopped (Water unsuitable for heating)"
+                    data.fan_status_description = (
+                        "Stopped (Water unsuitable for heating)"
+                    )
                 elif status & (1 << 4):
                     data.fan_status_description = "Stopped (Inadequate Inlet T2 temp)"
                 elif status & (1 << 5):
                     data.fan_status_description = "Stopped (Inadequate Coil T3 temp)"
                 else:
-                    data.fan_status_description = "Stopped (Inadequate water temp trend)"
+                    data.fan_status_description = (
+                        "Stopped (Inadequate water temp trend)"
+                    )
             elif status & (1 << 0):
                 data.action = InnovaAction.COOLING
                 data.status_description = "Cooling"
@@ -260,17 +278,23 @@ class InnovaData:
         if 0 in registers:
             raw_t1 = cls._to_signed_16(registers[0])
             t1 = raw_t1 * 0.1
-            data.room_temperature = round(t1, 1) if TEMP_MIN_VALID <= t1 <= TEMP_MAX_VALID else None
+            data.room_temperature = (
+                round(t1, 1) if TEMP_MIN_VALID <= t1 <= TEMP_MAX_VALID else None
+            )
 
         if 1 in registers:
             raw_t2 = cls._to_signed_16(registers[1])
             t2 = raw_t2 * 0.1
-            data.inlet_water_temp_t2 = round(t2, 1) if TEMP_MIN_VALID <= t2 <= TEMP_MAX_VALID else None
+            data.inlet_water_temp_t2 = (
+                round(t2, 1) if TEMP_MIN_VALID <= t2 <= TEMP_MAX_VALID else None
+            )
 
         if 2 in registers:
             raw_t3 = cls._to_signed_16(registers[2])
             t3 = raw_t3 * 0.1
-            data.coil_water_temp_t3 = round(t3, 1) if TEMP_MIN_VALID <= t3 <= TEMP_MAX_VALID else None
+            data.coil_water_temp_t3 = (
+                round(t3, 1) if TEMP_MIN_VALID <= t3 <= TEMP_MAX_VALID else None
+            )
 
         if 20 in registers:
             rh = registers[20] * 0.1
@@ -321,8 +345,12 @@ class InnovaData:
             status = registers[104]
             data.raw_status = status
             data.alarm_active = bool(status & (1 << 6))
-            data.t2_probe_present = (data.inlet_water_temp_t2 is not None) and not bool(status & (1 << 11))
-            data.t3_probe_present = (data.coil_water_temp_t3 is not None) and not bool(status & (1 << 12))
+            data.t2_probe_present = (data.inlet_water_temp_t2 is not None) and not bool(
+                status & (1 << 11)
+            )
+            data.t3_probe_present = (data.coil_water_temp_t3 is not None) and not bool(
+                status & (1 << 12)
+            )
 
             if not data.power_on or (status & (1 << 8)):
                 data.action = InnovaAction.STANDBY
@@ -346,7 +374,9 @@ class InnovaData:
                 elif status & (1 << 3):
                     data.fan_status_description = "Stopped (Water unsuitable on H4)"
                 else:
-                    data.fan_status_description = "Stopped (Unsuitable water / safety delay)"
+                    data.fan_status_description = (
+                        "Stopped (Unsuitable water / safety delay)"
+                    )
             elif status & (1 << 0):
                 data.action = InnovaAction.COOLING
                 data.status_description = "Cooling"

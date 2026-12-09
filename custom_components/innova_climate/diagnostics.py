@@ -4,28 +4,31 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
-from .coordinator import InnovaDataUpdateCoordinator
+from .const import CONF_HOST, CONF_SERIAL_PORT
+from .coordinator import InnovaConfigEntry
+
+TO_REDACT = {CONF_HOST, CONF_SERIAL_PORT}
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: InnovaConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
-    coordinator: InnovaDataUpdateCoordinator = entry.runtime_data
+    coordinator = entry.runtime_data
     data = coordinator.data
 
     return {
         "config_entry": {
             "title": entry.title,
-            "data": dict(entry.data),
+            "data": async_redact_data(dict(entry.data), TO_REDACT),
             "options": dict(entry.options),
         },
         "device": {
             "slave_id": coordinator.device.slave_id,
-            "board_family": coordinator.device.board_family,
+            "board_family": str(coordinator.device.board_family),
             "state": {
                 "room_temperature": data.room_temperature,
                 "inlet_water_temp_t2": data.inlet_water_temp_t2,

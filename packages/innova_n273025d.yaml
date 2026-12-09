@@ -330,7 +330,7 @@ number:
     max_value: 1.2
     step: 0.1
     unit_of_measurement: "°C"
-    device_class: "temperature"
+    device_class: "temperature_delta"
     entity_category: "config"
     force_new_range: true
     skip_updates: 29

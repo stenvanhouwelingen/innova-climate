@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
+import probatio
 from homeassistant.components.device_automation import DEVICE_TRIGGER_BASE_SCHEMA
 from homeassistant.components.homeassistant.triggers import event as event_trigger
 from homeassistant.const import (
@@ -21,16 +21,16 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN, EVENT_INNOVA_ALARM
 
 TRIGGER_TYPES = {
-    "alarm": "Innova Fancoil alarm triggered",
-    "alarm_cleared": "Innova Fancoil alarm cleared",
-    "filter_cleaning_required": "Innova Fancoil air filter maintenance required",
-    "window_opened": "Innova Fancoil window contact opened",
-    "window_closed": "Innova Fancoil window contact closed",
+    "alarm",
+    "alarm_cleared",
+    "filter_cleaning_required",
+    "window_opened",
+    "window_closed",
 }
 
 TRIGGER_SCHEMA = DEVICE_TRIGGER_BASE_SCHEMA.extend(
     {
-        vol.Required(CONF_TYPE): vol.In(TRIGGER_TYPES),
+        probatio.Required(CONF_TYPE): probatio.In(TRIGGER_TYPES),
     }
 )
 
@@ -56,12 +56,13 @@ async def async_attach_trigger(
     action: TriggerActionType,
     trigger_info: TriggerInfo,
 ) -> CALLBACK_TYPE:
-    """Attach a trigger."""
+    """Attach a trigger scoped to the specific fancoil device."""
     event_config = event_trigger.TRIGGER_SCHEMA(
         {
             event_trigger.CONF_PLATFORM: CONF_EVENT,
             event_trigger.CONF_EVENT_TYPE: EVENT_INNOVA_ALARM,
             event_trigger.CONF_EVENT_DATA: {
+                CONF_DEVICE_ID: config[CONF_DEVICE_ID],
                 "event_type": config[CONF_TYPE],
             },
         }

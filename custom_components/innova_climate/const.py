@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Final
 
+from homeassistant.const import Platform
+
 DOMAIN: Final = "innova_climate"
 
 # Configuration Keys
@@ -14,6 +16,7 @@ CONF_HOST: Final = "host"
 CONF_PORT: Final = "port"
 CONF_SLAVE_ID: Final = "slave_id"
 CONF_BOARD_FAMILY: Final = "board_family"
+CONF_SCAN_INTERVAL: Final = "scan_interval"
 
 # Connection Types
 CONNECTION_TYPE_SERIAL: Final = "serial"
@@ -28,14 +31,23 @@ DEFAULT_POLL_INTERVAL: Final = 10  # seconds
 # Events
 EVENT_INNOVA_ALARM: Final = "innova_climate_alarm"
 
+# Services / Actions
+SERVICE_SET_SUPERVISOR_MODE: Final = "set_supervisor_mode"
+SERVICE_SET_ROOM_TEMP_OFFSET: Final = "set_room_temperature_offset"
+SERVICE_SET_KEYPAD_LOCK: Final = "set_keypad_lock"
+
+ATTR_ENABLED: Final = "enabled"
+ATTR_OFFSET: Final = "offset"
+ATTR_LOCKED: Final = "locked"
+
 # Platforms
-PLATFORMS: Final = [
-    "climate",
-    "sensor",
-    "binary_sensor",
-    "switch",
-    "select",
-    "number",
-    "button",
-    "event",
+PLATFORMS: Final[list[Platform]] = [
+    Platform.CLIMATE,
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+    Platform.SWITCH,
+    Platform.SELECT,
+    Platform.NUMBER,
+    Platform.BUTTON,
+    Platform.EVENT,
 ]

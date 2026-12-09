@@ -11,14 +11,15 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .coordinator import InnovaDataUpdateCoordinator
+from .coordinator import InnovaConfigEntry, InnovaDataUpdateCoordinator
 from .entity import InnovaEntity
 from .innova_modbus import InnovaData
+
+PARALLEL_UPDATES = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -78,26 +79,34 @@ SENSOR_DESCRIPTIONS: tuple[InnovaSensorEntityDescription, ...] = (
         key="firmware_release",
         translation_key="firmware_release",
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda data: f"v{data.firmware_release}" if data.firmware_release is not None else None,
+        value_fn=lambda data: (
+            f"v{data.firmware_release}" if data.firmware_release is not None else None
+        ),
     ),
 )
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: InnovaConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Innova Climate sensor entities."""
-    coordinator: InnovaDataUpdateCoordinator = entry.runtime_data
+    coordinator = entry.runtime_data
     entities: list[InnovaSensorEntity] = []
 
     for description in SENSOR_DESCRIPTIONS:
         # Don't add humidity sensor if hardware doesn't have it
-        if description.key == "relative_humidity" and not coordinator.data.rh_sensor_present:
+        if (
+            description.key == "relative_humidity"
+            and not coordinator.data.rh_sensor_present
+        ):
             continue
         # Don't add T3 coil water sensor if probe is not installed (2-pipe models)
-        if description.key == "coil_water_temperature" and not coordinator.data.t3_probe_present:
+        if (
+            description.key == "coil_water_temperature"
+            and not coordinator.data.t3_probe_present
+        ):
             continue
         entities.append(InnovaSensorEntity(coordinator, description))
 

@@ -7,6 +7,7 @@
 #include "esphome/components/select/select.h"
 #include "esphome/components/switch/switch.h"
 #include "esphome/core/log.h"
+#include "esphome/core/string_ref.h"
 #include <cmath>
 
 namespace esphome {
@@ -231,7 +232,7 @@ class InnovaClimate : public climate::Climate, public Component {
      return false;
    }
 
-   climate::ClimateMode mode_from_string_(const std::string &m) {
+   climate::ClimateMode mode_from_string_(const StringRef &m) {
      if (m == "Heating")
        return climate::CLIMATE_MODE_HEAT;
      if (m == "Cooling")
@@ -247,7 +248,7 @@ class InnovaClimate : public climate::Climate, public Component {
      return "Auto";
    }
 
-   climate::ClimateFanMode fan_mode_from_string_(const std::string &f) {
+   climate::ClimateFanMode fan_mode_from_string_(const StringRef &f) {
      if (f == "Night")
        return climate::CLIMATE_FAN_LOW;
      if (f == "Max")

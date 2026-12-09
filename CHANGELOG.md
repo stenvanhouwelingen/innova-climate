@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.0] - 2026-12-09
+
+### ⚠️ Breaking Changes
+* **Home Assistant `2026.11.0+` Minimum Version**: The custom integration now targets Home Assistant `2026.11.0+` (`hacs.json`), using Home Assistant's native `modbus` / `usb` core dependencies, `modbus-connection`, `probatio`, and `SerialPortSelector` (`serialx` + ESPHome `serial_proxy`).
+* **ESPHome `2026.11.0+` & `esp-idf`**: All ESPHome example configurations and packages now target ESPHome `2026.11.0+`; Atom Lite (`ESP32`) configurations have been migrated from the deprecated `arduino` framework to `esp-idf`.
+
+### ✨ Added
+* **Shared Core Modbus Bus & Native Serial Proxy Support**: Switched connection lifecycle to `homeassistant.components.modbus.async_get_unit` and `async_get_temporary_unit` so multiple fancoil slave IDs share a single RS-485 serial port or RTU-over-TCP bridge cleanly, alongside native `SerialPortSelector` support (`serialx` and ESPHome `serial_proxy`).
+* **Home Assistant Integration Test Suite & Type Checking**: Added a comprehensive `pytest-homeassistant-custom-component` suite (`tests/`) covering setup/unload, config/discovery/reconfigure/options flows, entity actions, all 8 platforms, diagnostics redaction, device triggers, and repository parity/Hassfest consistency, plus strict `mypy` and expanded `ruff` checks.
+* **`innova_modbus` v0.3.0**: Added native `modbus_connection.ModbusUnit` support (`set_message_spacing`, `require_timeout`), `async_validate()`, and PEP 561 `py.typed` typing markers supporting Python `3.12–3.14`.
+* **Marketplace & Brand Standards**: Added `categories` (`climate`) and `connectivity` (`modbus`) to `manifest.json`, complete `brand/` (`icon`/`logo`) assets, Dependabot automation, and HA device registry lookup via `async_get_device_by_identifier`.
+
+### 🔄 Changed
+* **Schemas, Actions & Entities**: Migrated `config_flow.py`, `services.py`, and `device_trigger.py` to `probatio`; migrated entity actions (`set_supervisor_mode`, `set_room_temperature_offset`, `set_keypad_lock`) to `service.async_register_platform_entity_service`; moved action strings into `translations/{en,nl}.json` (removed redundant `strings.json`); added `InnovaConfigEntry` typing and `PARALLEL_UPDATES` across all platforms; updated `t1_sensor_offset` to `NumberDeviceClass.TEMPERATURE_DELTA` (`"temperature_delta"` in ESPHome packages); and removed hardcoded switch icons in favor of `icons.json`.
+* **Coordinator & Config Flow Hardening**: Improved initial alarm/window-contact baseline tracking to prevent spurious startup events, ensured `device_id` is included in bus events, narrowed Zeroconf matching to `("innova", "fancoil")` with automatic IP updates by MAC address, enabled editing `board_family` in Reconfigure with `unique_id` collision checks, and switched manual refresh button presses to immediate `async_refresh()`.
+
+### 🐛 Fixed
+* **Optional Register Skipping (`innova_modbus`)**: Transient `ModbusTimeoutError` / `ModbusConnectionError` failures no longer permanently mark optional register batches (such as `FSW` flap register `457`) as unsupported; batches are only skipped when the device explicitly returns an illegal-address/illegal-function Modbus exception.
+* **Hassfest Compliance**: Fixed duplicate state/default icon definitions in `icons.json`, normalized `manifest.json` key ordering, removed leftover single-quoted translation placeholders, and updated ESPHome C++ component signatures to `const StringRef &`.
+
+---
+
 ## [1.1.0] - 2026-11-09
 
 ### ✨ Added

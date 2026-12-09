@@ -6,6 +6,13 @@ import asyncio
 import logging
 from typing import Any, Protocol
 
+from modbus_connection import (
+    ModbusConnectionError,
+    ModbusExceptionError,
+    ModbusTimeoutError,
+    ModbusUnit,
+)
+
 from .const import (
     FLAP_MODE_TO_REG,
     MIN_COMMAND_INTERVAL_SECONDS,
@@ -27,10 +34,23 @@ OPTIONAL_BATCHES: set[tuple[int, int]] = {
     (510, 2),  # Modern LLO / LHI water temp thresholds (Firmware 2.0+)
 }
 SLOW_POLL_MODULO = 6  # Poll static/config registers every 6th cycle (~60s)
+DEFAULT_REQUEST_TIMEOUT_SECONDS = 2.0
+
+
+def _is_unsupported_register_error(err: Exception) -> bool:
+    """Return True only when the device explicitly rejected a register batch."""
+    if isinstance(
+        err, (ModbusTimeoutError, ModbusConnectionError, TimeoutError, OSError)
+    ):
+        return False
+    if isinstance(err, ModbusExceptionError):
+        return True
+    msg = str(err).lower()
+    return "illegal data address" in msg or "illegal function" in msg
 
 
 class ModbusConnectionProtocol(Protocol):
-    """Protocol for Modbus unit connection interface."""
+    """Legacy protocol for Modbus unit connection interface."""
 
     async def read_holding_registers(self, address: int, count: int) -> list[int]:
         """Read a range of holding registers."""
@@ -46,12 +66,12 @@ class InnovaFancoil:
 
     def __init__(
         self,
-        connection: Any,
+        connection: ModbusUnit | ModbusConnectionProtocol | Any,
         slave_id: int = 1,
         board_family: InnovaBoardFamily = InnovaBoardFamily.N273025D,
     ) -> None:
         """Initialize the Innova fancoil device."""
-        self._connection = connection
+        self._connection: ModbusUnit | Any = connection
         self._slave_id = slave_id
         self._board_family = board_family
         self.data: InnovaData = InnovaData(board_family=board_family)
@@ -59,6 +79,13 @@ class InnovaFancoil:
         self._register_cache: dict[int, int] = {}
         self._unsupported_batches: set[tuple[int, int]] = set()
         self._poll_count: int = 0
+        self._uses_managed_pacing = False
+
+        if hasattr(connection, "set_message_spacing"):
+            connection.set_message_spacing(MIN_COMMAND_INTERVAL_SECONDS)
+            self._uses_managed_pacing = True
+        if hasattr(connection, "require_timeout"):
+            connection.require_timeout(DEFAULT_REQUEST_TIMEOUT_SECONDS)
 
     @property
     def slave_id(self) -> int:
@@ -70,41 +97,71 @@ class InnovaFancoil:
         """Return the active board family."""
         return self._board_family
 
+    def _is_modbus_unit(self) -> bool:
+        """Return True if the underlying connection follows the ModbusUnit interface."""
+        return isinstance(self._connection, ModbusUnit) or (
+            hasattr(self._connection, "set_message_spacing")
+            or hasattr(self._connection, "on_connection_lost")
+            or (
+                hasattr(self._connection, "write_register")
+                and not hasattr(self._connection, "write_holding_register")
+            )
+        )
+
+    async def async_validate(self) -> None:
+        """Verify live communication with the fancoil by reading core registers."""
+        async with self._lock:
+            vals = await self._read_registers(0, 3)
+            if len(vals) < 3:
+                raise RuntimeError(
+                    f"Unexpected register count ({len(vals)}) reading core registers from slave {self._slave_id}"
+                )
+
     async def async_update(self) -> InnovaData:
         """Fetch all device registers in safe batches and parse into InnovaData."""
         async with self._lock:
-            include_slow = (self._poll_count % SLOW_POLL_MODULO == 0) or not self._register_cache
+            include_slow = (
+                self._poll_count % SLOW_POLL_MODULO == 0
+            ) or not self._register_cache
             self._poll_count += 1
 
             if self._board_family == InnovaBoardFamily.N273025D:
+                # Modern board batch list (Max 3 registers per request)
                 fast_batches = [
-                    (0, 3),     # Regs 0, 1, 2 (T_AIR, T_WATER_2, T_WATER_4)
-                    (20, 1),    # Reg 20 (RH)
-                    (150, 2),   # Regs 150, 151 (Status, Alarms)
-                    (305, 1),   # Reg 305 (Target Setpoint)
-                    (457, 1),   # Reg 457 (Flap Swing)
-                    (553, 1),   # Reg 553 (PRG Program Control)
-                    (556, 2),   # Regs 556, 557 (Seasonal Mode, Web Flags)
+                    (0, 3),  # Regs 0, 1, 2 (T_AIR, T_WATER_2, T_WATER_4)
+                    (20, 1),  # Reg 20 (RH)
+                    (150, 2),  # Regs 150, 151 (Status, Alarms)
+                    (305, 1),  # Reg 305 (Target Setpoint)
+                    (457, 1),  # Reg 457 (Flap Swing)
+                    (553, 1),  # Reg 553 (PRG Program Control)
+                    (556, 2),  # Regs 556, 557 (Seasonal Mode, Web Flags)
                 ]
                 slow_batches = [
-                    (198, 2),   # Regs 198, 199 (FW_Release, FW_ID)
-                    (302, 2),   # Regs 302, 303 (SPL_W, SPH_W)
-                    (510, 2),   # Regs 510, 511 (LLO Min Heating Water Temp, LHI Max Cooling Water Temp)
-                    (530, 1),   # Reg 530 (T1 Sensor Offset)
+                    (198, 2),  # Regs 198, 199 (FW_Release, FW_ID)
+                    (302, 2),  # Regs 302, 303 (SPL_W, SPH_W)
+                    (
+                        510,
+                        2,
+                    ),  # Regs 510, 511 (LLO Min Heating Water Temp, LHI Max Cooling Water Temp)
+                    (530, 1),  # Reg 530 (T1 Sensor Offset)
                 ]
             else:
+                # Legacy board batch list
                 fast_batches = [
-                    (0, 3),     # Regs 0, 1, 2 (T_AIR, T_WATER_2, T_WATER_4)
-                    (20, 1),    # Reg 20 (RH)
-                    (104, 2),   # Regs 104, 105 (Status, Alarms)
-                    (201, 1),   # Reg 201 (PRG Program Control)
-                    (231, 1),   # Reg 231 (Target Setpoint)
-                    (233, 1),   # Reg 233 (Seasonal Mode)
+                    (0, 3),  # Regs 0, 1, 2 (T_AIR, T_WATER_2, T_WATER_4)
+                    (20, 1),  # Reg 20 (RH)
+                    (104, 2),  # Regs 104, 105 (Status, Alarms)
+                    (201, 1),  # Reg 201 (PRG Program Control)
+                    (231, 1),  # Reg 231 (Target Setpoint)
+                    (233, 1),  # Reg 233 (Seasonal Mode)
                 ]
                 slow_batches = [
-                    (218, 2),   # Regs 218, 219 (LLO Min Heating Water Temp, LHI Max Cooling Water Temp)
-                    (242, 1),   # Reg 242 (T1 Sensor Offset)
-                    (245, 3),   # Regs 245, 246, 247 (SPL_W, SPH_W, Web Flags)
+                    (
+                        218,
+                        2,
+                    ),  # Regs 218, 219 (LLO Min Heating Water Temp, LHI Max Cooling Water Temp)
+                    (242, 1),  # Reg 242 (T1 Sensor Offset)
+                    (245, 3),  # Regs 245, 246, 247 (SPL_W, SPH_W, Web Flags)
                 ]
 
             raw_batches = fast_batches + (slow_batches if include_slow else [])
@@ -118,7 +175,10 @@ class InnovaFancoil:
                     for i, val in enumerate(vals):
                         self._register_cache[start_addr + i] = val
                 except Exception as err:  # noqa: BLE001
-                    if (start_addr, count) in OPTIONAL_BATCHES:
+                    if (
+                        start_addr,
+                        count,
+                    ) in OPTIONAL_BATCHES and _is_unsupported_register_error(err):
                         self._unsupported_batches.add((start_addr, count))
                         _LOGGER.debug(
                             "Optional Modbus registers at %d (count %d) not supported by firmware, skipping on future polls: %s",
@@ -133,7 +193,8 @@ class InnovaFancoil:
                             count,
                             err,
                         )
-                await asyncio.sleep(MIN_COMMAND_INTERVAL_SECONDS)
+                if not self._uses_managed_pacing:
+                    await asyncio.sleep(MIN_COMMAND_INTERVAL_SECONDS)
 
             if not read_any:
                 raise RuntimeError(
@@ -150,6 +211,7 @@ class InnovaFancoil:
     async def async_set_target_temperature(self, temperature: float) -> None:
         """Set the target room temperature setpoint."""
         async with self._lock:
+            # Round to 0.5 °C step and convert to 0.1 scale (e.g. 21.5 -> 215)
             val = round(temperature * 10.0)
             reg = (
                 InnovaRegistersModern.SP
@@ -157,7 +219,7 @@ class InnovaFancoil:
                 else InnovaRegistersLegacy.SP
             )
             await self._write_register(reg, val)
-            self.data.target_temperature = temperature
+            self.data.target_temperature = round(temperature, 1)
 
     async def async_set_mode(self, mode: InnovaMode) -> None:
         """Set the seasonal operating mode (Heating, Cooling, Auto, or Off)."""
@@ -167,14 +229,23 @@ class InnovaFancoil:
                 self.data.mode = InnovaMode.OFF
                 return
 
+            # Ensure unit is powered on first
             await self._set_power_unlocked(True)
 
             if self._board_family == InnovaBoardFamily.N273025D:
                 reg = InnovaRegistersModern.MAN
-                val = 1 if mode == InnovaMode.HEATING else (2 if mode == InnovaMode.COOLING else 0)
+                val = (
+                    1
+                    if mode == InnovaMode.HEATING
+                    else (2 if mode == InnovaMode.COOLING else 0)
+                )
             else:
                 reg = InnovaRegistersLegacy.MAN
-                val = 3 if mode == InnovaMode.HEATING else (5 if mode == InnovaMode.COOLING else 0)
+                val = (
+                    3
+                    if mode == InnovaMode.HEATING
+                    else (5 if mode == InnovaMode.COOLING else 0)
+                )
 
             await self._write_register(reg, val)
             self.data.mode = mode
@@ -189,12 +260,21 @@ class InnovaFancoil:
             )
 
             current_prg = self.data.raw_program
+            # Clear low 3 bits [2:0]
             base_prg = current_prg & ~0x07
 
             if self._board_family == InnovaBoardFamily.N273025D:
-                speed_bits = 1 if fan_speed == InnovaFanSpeed.NIGHT else (2 if fan_speed == InnovaFanSpeed.MAX else 0)
+                speed_bits = (
+                    1
+                    if fan_speed == InnovaFanSpeed.NIGHT
+                    else (2 if fan_speed == InnovaFanSpeed.MAX else 0)
+                )
             else:
-                speed_bits = 1 if fan_speed == InnovaFanSpeed.NIGHT else (3 if fan_speed == InnovaFanSpeed.MAX else 0)
+                speed_bits = (
+                    1
+                    if fan_speed == InnovaFanSpeed.NIGHT
+                    else (3 if fan_speed == InnovaFanSpeed.MAX else 0)
+                )
 
             new_prg = base_prg | speed_bits
             await self._write_register(prg_reg, new_prg)
@@ -216,8 +296,10 @@ class InnovaFancoil:
 
         current_prg = self.data.raw_program
         if self._board_family == InnovaBoardFamily.N273025D:
+            # Bit 4 is Standby (1 = OFF, 0 = ON)
             new_prg = (current_prg & ~0x0010) if power_on else (current_prg | 0x0010)
         else:
+            # Bit 7 is Standby (1 = OFF, 0 = ON)
             new_prg = (current_prg & ~0x0080) if power_on else (current_prg | 0x0080)
 
         await self._write_register(prg_reg, new_prg)
@@ -242,6 +324,7 @@ class InnovaFancoil:
             )
 
             current_web = self.data.raw_web_flags
+            # Supervisor locks power toggle (bit 3) and mode button (bit 2)
             if enable:
                 new_web = current_web | (1 << 3) | (1 << 2)
             else:
@@ -293,7 +376,9 @@ class InnovaFancoil:
             )
             current_prg = self.data.raw_program
             bit = 3 if self._board_family == InnovaBoardFamily.N273025D else 4
-            new_prg = (current_prg | (1 << bit)) if locked else (current_prg & ~(1 << bit))
+            new_prg = (
+                (current_prg | (1 << bit)) if locked else (current_prg & ~(1 << bit))
+            )
 
             await self._write_register(prg_reg, new_prg)
             self.data.keypad_locked = locked
@@ -303,6 +388,7 @@ class InnovaFancoil:
         """Set calibration offset for T1 room air sensor (-1.2 °C to +1.2 °C)."""
         async with self._lock:
             val = round(offset * 10.0)
+            # Convert signed int16 to uint16 word for Modbus transmission
             if val < 0:
                 val = (val + 65536) & 0xFFFF
             reg = (
@@ -311,7 +397,7 @@ class InnovaFancoil:
                 else InnovaRegistersLegacy.OS1
             )
             await self._write_register(reg, val)
-            self.data.room_temp_offset = offset
+            self.data.room_temp_offset = round(offset, 1)
 
     async def async_set_min_water_temp_heating(self, temperature: float) -> None:
         """Set minimum water temperature for heating (LLO)."""
@@ -363,9 +449,20 @@ class InnovaFancoil:
 
     async def _read_registers(self, start_addr: int, count: int) -> list[int]:
         """Read a chunk of holding registers from the Modbus connection."""
-        if hasattr(self._connection, "read_holding_registers"):
+        if not hasattr(self._connection, "read_holding_registers"):
+            raise RuntimeError(
+                f"Unsupported connection backend: {type(self._connection)}"
+            )
+
+        if self._is_modbus_unit():
+            res: Any = await self._connection.read_holding_registers(start_addr, count)
+        else:
             res = None
-            for kw in ({"slave": self._slave_id}, {"device_id": self._slave_id}, {"unit": self._slave_id}):
+            for kw in (
+                {"slave": self._slave_id},
+                {"device_id": self._slave_id},
+                {"unit": self._slave_id},
+            ):
                 try:
                     res = await self._connection.read_holding_registers(
                         address=start_addr,
@@ -381,33 +478,73 @@ class InnovaFancoil:
                     count=count,
                 )
 
-            if hasattr(res, "registers"):
-                return list(res.registers)
-            if isinstance(res, (list, tuple)):
-                return list(res)
-        raise RuntimeError(f"Unsupported connection backend: {type(self._connection)}")
+        if hasattr(res, "isError") and res.isError():
+            raise RuntimeError(f"Modbus read error: {res}")
+        if hasattr(res, "registers"):
+            return [int(v) for v in res.registers]
+        if isinstance(res, (list, tuple)):
+            return [int(v) for v in res]
+        raise RuntimeError(f"Unsupported Modbus read response: {type(res)}")
 
     async def _write_register(self, address: int, value: int) -> None:
         """Write a single holding register value to the Modbus connection."""
-        if hasattr(self._connection, "write_holding_register"):
+        if self._is_modbus_unit() and hasattr(self._connection, "write_register"):
+            await self._connection.write_register(address, value)
+        elif hasattr(self._connection, "write_register"):
+            res: Any = None
+            wrote = False
+            for kw in (
+                {"slave": self._slave_id},
+                {"device_id": self._slave_id},
+                {"unit": self._slave_id},
+            ):
+                try:
+                    res = await self._connection.write_register(
+                        address=address,
+                        value=value,
+                        **kw,
+                    )
+                    wrote = True
+                    break
+                except TypeError:
+                    continue
+            if not wrote:
+                res = await self._connection.write_register(
+                    address=address,
+                    value=value,
+                )
+            if hasattr(res, "isError") and res.isError():
+                raise RuntimeError(f"Modbus write error: {res}")
+        elif hasattr(self._connection, "write_holding_register"):
             res = None
-            for kw in ({"slave": self._slave_id}, {"device_id": self._slave_id}, {"unit": self._slave_id}):
+            wrote = False
+            for kw in (
+                {"slave": self._slave_id},
+                {"device_id": self._slave_id},
+                {"unit": self._slave_id},
+            ):
                 try:
                     res = await self._connection.write_holding_register(
                         address=address,
                         value=value,
                         **kw,
                     )
+                    wrote = True
                     break
                 except TypeError:
                     continue
-            if res is None:
-                await self._connection.write_holding_register(
+            if not wrote:
+                res = await self._connection.write_holding_register(
                     address=address,
                     value=value,
                 )
+            if hasattr(res, "isError") and res.isError():
+                raise RuntimeError(f"Modbus write error: {res}")
+        else:
+            raise RuntimeError(
+                f"Unsupported connection backend: {type(self._connection)}"
+            )
 
-            self._register_cache[address] = value
+        self._register_cache[address] = value
+        if not self._uses_managed_pacing:
             await asyncio.sleep(MIN_COMMAND_INTERVAL_SECONDS)
-            return
-        raise RuntimeError(f"Unsupported connection backend: {type(self._connection)}")

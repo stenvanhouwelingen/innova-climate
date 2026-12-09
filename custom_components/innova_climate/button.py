@@ -6,13 +6,16 @@ from homeassistant.components.button import (
     ButtonEntity,
     ButtonEntityDescription,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .coordinator import InnovaDataUpdateCoordinator
+from .const import DOMAIN
+from .coordinator import InnovaConfigEntry, InnovaDataUpdateCoordinator
 from .entity import InnovaEntity
+
+PARALLEL_UPDATES = 1
 
 BUTTON_DESCRIPTIONS: tuple[ButtonEntityDescription, ...] = (
     ButtonEntityDescription(
@@ -25,11 +28,11 @@ BUTTON_DESCRIPTIONS: tuple[ButtonEntityDescription, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: InnovaConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Innova Climate button entities."""
-    coordinator: InnovaDataUpdateCoordinator = entry.runtime_data
+    coordinator = entry.runtime_data
     async_add_entities(
         InnovaButtonEntity(coordinator, description)
         for description in BUTTON_DESCRIPTIONS
@@ -52,4 +55,12 @@ class InnovaButtonEntity(InnovaEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Handle button press."""
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_refresh()
+        if not self.coordinator.last_update_success:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="communication_error",
+                translation_placeholders={
+                    "error": str(self.coordinator.last_exception or "refresh failed")
+                },
+            )

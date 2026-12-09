@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Coroutine
+from typing import Any
+
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from modbus_connection import ModbusError
 
 from .const import DOMAIN
 from .coordinator import InnovaDataUpdateCoordinator
@@ -22,7 +27,7 @@ class InnovaEntity(CoordinatorEntity[InnovaDataUpdateCoordinator]):
         """Initialize the entity."""
         super().__init__(coordinator)
         self.entity_key = entity_key
-        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{coordinator.device.slave_id}_{entity_key}"
+        self._attr_unique_id = f"{coordinator.device_identifier}_{entity_key}"
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -34,9 +39,21 @@ class InnovaEntity(CoordinatorEntity[InnovaDataUpdateCoordinator]):
             else None
         )
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self.coordinator.config_entry.entry_id}_{self.coordinator.device.slave_id}")},
+            identifiers={(DOMAIN, self.coordinator.device_identifier)},
             name=f"Innova Fancoil ({self.coordinator.device.slave_id})",
             manufacturer="Innova",
             model=f"Fancoil Control Board ({board_family.upper()})",
             sw_version=sw_version,
         )
+
+    async def _async_execute_command(self, coro: Coroutine[Any, Any, None]) -> None:
+        """Execute a Modbus write command and broadcast updated state."""
+        try:
+            await coro
+        except (ModbusError, OSError, TimeoutError, RuntimeError) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="command_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        await self.coordinator.async_notify_write()

@@ -30,8 +30,7 @@
       "window_contact": {
         "default": "mdi:window-closed",
         "state": {
-          "on": "mdi:window-open",
-          "off": "mdi:window-closed"
+          "on": "mdi:window-open"
         }
       },
       "inlet_water_probe_connected": {
@@ -46,17 +45,15 @@
         "default": "mdi:shield-account"
       },
       "keypad_lock": {
-        "default": "mdi:lock",
+        "default": "mdi:lock-open",
         "state": {
-          "on": "mdi:lock",
-          "off": "mdi:lock-open"
+          "on": "mdi:lock"
         }
       },
       "web_led_off": {
-        "default": "mdi:led-off",
+        "default": "mdi:led-on",
         "state": {
-          "on": "mdi:led-off",
-          "off": "mdi:led-on"
+          "on": "mdi:led-off"
         }
       },
       "flap_swing": {
@@ -100,6 +97,17 @@
       "alarm_event": {
         "default": "mdi:bell-alert"
       }
+    }
+  },
+  "services": {
+    "set_supervisor_mode": {
+      "service": "mdi:shield-account"
+    },
+    "set_room_temperature_offset": {
+      "service": "mdi:thermometer-lines"
+    },
+    "set_keypad_lock": {
+      "service": "mdi:lock"
     }
   }
 }

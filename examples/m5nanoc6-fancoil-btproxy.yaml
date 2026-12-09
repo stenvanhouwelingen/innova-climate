@@ -1,25 +1,25 @@
 substitutions:
   # Room name configuration (used for Home Assistant entity naming)
-  room_name: attic
-  friendly_room_name: Attic
-  
+  room_name: living
+  friendly_room_name: Living Room
+
   device_name: "innova-nanoc6-${room_name}"
   friendly_name: "Innova Fancoil ${friendly_room_name}"
 
 esphome:
   name: "${device_name}"
   friendly_name: "${friendly_name}"
-  min_version: 2026.8.0
+  min_version: 2026.11.0
   name_add_mac_suffix: true
   project:
     name: "stenvanhouwelingen.innova-climate-nanoc6"
-    version: "2026.8.18"
+    version: "2.0.0"
 
 external_components:
   - source:
       type: git
       url: https://github.com/stenvanhouwelingen/innova-climate
-      ref: 2026.8.18
+      ref: main
 
 esp32:
   board: esp32-c6-devkitm-1
@@ -37,6 +37,8 @@ api:
 ota:
   - platform: esphome
     password: !secret ota_password
+
+safe_mode:
 
 web_server:
   port: 80
@@ -88,6 +90,6 @@ packages:
   # Default to newer board family (packages/innova_n273025d.yaml). Change to packages/innova_n273025c.yaml if using an older board.
   innova_board:
     url: https://github.com/stenvanhouwelingen/innova-climate
-    ref: 2026.8.18
-    files: 
+    ref: main
+    files:
       - packages/innova_n273025d.yaml

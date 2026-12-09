@@ -16,7 +16,7 @@ from .const import (
 from .device import InnovaFancoil
 from .model import InnovaData
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = [
     "FLAP_MODE_TO_REG",
     "MAX_REGISTERS_PER_READ",
