@@ -90,8 +90,6 @@ class InnovaClimateEntity(InnovaEntity, ClimateEntity):
     _attr_translation_key = "thermostat"
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
-    _attr_min_temp = 16.0
-    _attr_max_temp = 30.0
 
     def __init__(self, coordinator: InnovaDataUpdateCoordinator) -> None:
         """Initialize the climate entity."""
@@ -129,6 +127,28 @@ class InnovaClimateEntity(InnovaEntity, ClimateEntity):
         if coordinator.device.board_family == InnovaBoardFamily.N273025D:
             features |= ClimateEntityFeature.SWING_MODE
         self._attr_supported_features = features
+
+    @property
+    def min_temp(self) -> float:
+        """Return minimum target temperature respecting hardware SPL_W when enabled."""
+        data = self.coordinator.data
+        if (
+            data.web_enable_setpoint_restriction
+            and 5.0 <= data.web_min_setpoint < data.web_max_setpoint <= 40.0
+        ):
+            return data.web_min_setpoint
+        return 16.0
+
+    @property
+    def max_temp(self) -> float:
+        """Return maximum target temperature respecting hardware SPH_W when enabled."""
+        data = self.coordinator.data
+        if (
+            data.web_enable_setpoint_restriction
+            and 5.0 <= data.web_min_setpoint < data.web_max_setpoint <= 40.0
+        ):
+            return data.web_max_setpoint
+        return 30.0
 
     @property
     def current_temperature(self) -> float | None:

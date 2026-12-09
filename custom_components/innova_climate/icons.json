@@ -58,6 +58,9 @@
       },
       "flap_swing": {
         "default": "mdi:weather-windy"
+      },
+      "web_setpoint_restriction": {
+        "default": "mdi:thermometer-check"
       }
     },
     "select": {

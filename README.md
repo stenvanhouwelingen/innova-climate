@@ -23,12 +23,12 @@ Modern, native Home Assistant (**2026.11+**) integration and lightweight serial 
 
 ## 🌟 Highlights & Features
 
-* 🚀 **Native Home Assistant 2026.11+ Integration (`innova_climate`)**: Direct UI configuration with Zeroconf auto-discovery, Reconfigure flow, thermostat entity, diagnostic sensors, alarm event entities, and calibration controls.
+* 🚀 **Native Home Assistant 2026.11+ Integration (`innova_climate`)**: Direct UI configuration with Zeroconf auto-discovery, automatic board-family detection (`n273025d`/`n273025c`), Reconfigure flow, translated enum status sensors, Home Assistant Repairs for filter/fault alerts, and instant offline detection (`on_connection_lost`).
 * 🔌 **Shared Modbus Bus & Native Serial Selector**: Powered by Home Assistant's built-in `modbus-connection` (`tmodbus` / `pymodbus` backend-neutral) shared bus (`async_get_unit`) and `SerialPortSelector` (`serialx` + ESPHome `serial_proxy`), allowing multiple fancoils to share a single RS-485 bus cleanly.
 * ⚡ **Dual-Mode ESPHome Bridge (Port 8899)**: Lightweight ESPHome 2026.11+ (`esp-idf`) firmware for **M5Stack NanoC6** and **M5Stack Atom Lite** running Modbus RTU-over-TCP stream server + Bluetooth BLE Proxy.
 * 🐍 **Standalone `innova-modbus` Python Library (`v0.3.0`)**: Backend-neutral typed async Python library (`Python 3.12–3.14`) built on `modbus-connection` with automated register family detection (`n273025d` modern & `n273025c` legacy).
 * 🌡️ **Smart Sensor Filtering**: Automatically hides unconnected hardware probes (e.g. T3 coil probe on 2-pipe systems or uninstalled relative humidity sensors).
-* 🔧 **Calibration & Diagnostics**: Real-time water temperatures (T2 inlet), room temperature calibration slider (-1.2 to +1.2 °C), physical keypad locks, and supervisor mode.
+* 🔧 **Calibration, Dynamic Limits & Diagnostics**: Real-time water temperatures (T2 inlet), room temperature calibration slider (-1.2 to +1.2 °C), hardware setpoint bounds (`SPL_W`/`SPH_W`), physical keypad locks, and supervisor mode.
 * 📖 **Comprehensive Technical Wiki**: In-depth chapters on fancoil mechanics, sensor physics, heat pump low-temp heating curves, and Modbus register maps.
 
 ---
@@ -41,7 +41,7 @@ Modern, native Home Assistant (**2026.11+**) integration and lightweight serial 
 ├── innova_modbus/            # Standalone Python device library & test suite
 ├── examples/                 # ESPHome Serial & TCP Stream Server configs (NanoC6 / Atom Lite)
 ├── components/               # Legacy ESPHome C++ component (ESPHome 2026.11+ compatible)
-├── packages/                 # Legacy ESPHome YAML board packages (n273025d / n273025c)
+├── packages/                 # Legacy ESPHome YAML board packages (warning-free for ESPHome 2027.3)
 ├── tests/                    # Home Assistant integration pytest suite
 ├── docs/
 │   └── wiki/                 # Complete 8-Chapter Technical Wiki & Integration Guide

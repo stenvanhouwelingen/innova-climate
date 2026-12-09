@@ -40,6 +40,7 @@ class MockModbusUnit:
         self.timeout: float | None = None
         self.read_error: Exception | None = None
         self.write_error: Exception | None = None
+        self.connection_lost_callbacks: list[Callable[[], None]] = []
 
     def set_message_spacing(self, seconds: float) -> None:
         """Record configured message spacing."""
@@ -51,7 +52,19 @@ class MockModbusUnit:
 
     def on_connection_lost(self, callback: Callable[[], None]) -> Callable[[], None]:
         """Register a connection-lost callback."""
-        return lambda: None
+        self.connection_lost_callbacks.append(callback)
+
+        def _unsub() -> None:
+            if callback in self.connection_lost_callbacks:
+                self.connection_lost_callbacks.remove(callback)
+
+        return _unsub
+
+    def trigger_connection_lost(self) -> None:
+        """Invoke all registered connection-lost callbacks."""
+        self.connected = False
+        for cb in list(self.connection_lost_callbacks):
+            cb()
 
     async def disconnect(self) -> None:
         """Simulate disconnecting."""

@@ -82,6 +82,7 @@
     },
     "board_family": {
       "options": {
+        "auto": "Auto-detect (Recommended)",
         "n273025d": "Modern (OSMO, AirLeaf, FÄRNA, Filomuro M7/PU)",
         "n273025c": "Legacy / Bridge (Filoterra, INN-FR-B32)"
       }
@@ -127,10 +128,32 @@
         "name": "Diagnostics"
       },
       "status_description": {
-        "name": "Operating Status"
+        "name": "Operating Status",
+        "state": {
+          "standby": "Standby",
+          "antifreeze": "Antifreeze protection",
+          "cooling_waiting_water": "Cooling (Waiting for water)",
+          "heating_waiting_water": "Heating (Waiting for water)",
+          "idle_waiting_water": "Idle (Waiting for water)",
+          "cooling": "Cooling",
+          "heating": "Heating",
+          "idle": "Idle"
+        }
       },
       "fan_status_description": {
-        "name": "Fan Status"
+        "name": "Fan Status",
+        "state": {
+          "stopped_standby": "Stopped (Standby)",
+          "running_antifreeze": "Running (Antifreeze)",
+          "stopped_water_cooling": "Stopped (Water unsuitable for cooling)",
+          "stopped_water_heating": "Stopped (Water unsuitable for heating)",
+          "stopped_water_t2": "Stopped (Inadequate Inlet T2 temp)",
+          "stopped_water_t3": "Stopped (Inadequate Coil T3 temp)",
+          "stopped_water_trend": "Stopped (Inadequate water temp trend)",
+          "stopped_water_safety": "Stopped (Unsuitable water / safety delay)",
+          "running": "Running",
+          "stopped_target_reached": "Stopped (Target reached)"
+        }
       },
       "firmware_release": {
         "name": "Firmware Version"
@@ -162,6 +185,9 @@
       },
       "flap_swing": {
         "name": "Flap Swing"
+      },
+      "web_setpoint_restriction": {
+        "name": "Enforce Web Setpoint Limits"
       }
     },
     "select": {
@@ -285,6 +311,16 @@
     },
     "invalid_option": {
       "message": "Unsupported option {option} selected."
+    }
+  },
+  "issues": {
+    "filter_cleaning_required": {
+      "title": "Air filter cleaning required on {name}",
+      "description": "The Innova fancoil controller for {name} reports that the air filter needs cleaning. Clean or replace the filter according to the manufacturer's instructions."
+    },
+    "hardware_fault": {
+      "title": "Hardware fault reported on {name}",
+      "description": "The Innova fancoil controller for {name} is reporting an active fault: {fault}. Inspect the unit probes, water supply, and Modbus wiring."
     }
   }
 }

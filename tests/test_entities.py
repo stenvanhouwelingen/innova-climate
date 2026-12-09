@@ -47,7 +47,9 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from modbus_connection import ModbusTimeoutError
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -66,6 +68,8 @@ from custom_components.innova_climate.const import (
 )
 from custom_components.innova_climate.innova_modbus import (
     InnovaBoardFamily,
+    InnovaFanStatus,
+    InnovaOperatingStatus,
     InnovaRegistersModern,
 )
 from custom_components.innova_climate.switch import SWITCH_DESCRIPTIONS
@@ -221,6 +225,14 @@ async def test_sensor_and_platform_filtering_modern_vs_legacy(
     assert hass.states.get("sensor.innova_fancoil_1_relative_humidity").state == "48.0"
     assert hass.states.get("sensor.innova_fancoil_1_firmware_version").state == "v1.9"
     assert (
+        hass.states.get("sensor.innova_fancoil_1_operating_status").state
+        == InnovaOperatingStatus.HEATING.value
+    )
+    assert (
+        hass.states.get("sensor.innova_fancoil_1_fan_status").state
+        == InnovaFanStatus.RUNNING.value
+    )
+    assert (
         hass.states.get(
             "binary_sensor.innova_fancoil_1_coil_water_probe_t3_connected"
         ).state
@@ -228,10 +240,28 @@ async def test_sensor_and_platform_filtering_modern_vs_legacy(
     )
     assert hass.states.get("select.innova_fancoil_1_flap_position") is not None
 
+    dev_reg = dr.async_get(hass)
+    device_entry = dev_reg.async_get_device_by_identifier(
+        (DOMAIN, f"{tcp_config_entry.entry_id}_1"),
+        tcp_config_entry.entry_id,
+    )
+    assert device_entry is not None
+    assert device_entry.hw_version == "1190"
+    assert device_entry.configuration_url == "http://192.168.1.80"
+
     ent_reg = er.async_get(hass)
     prefix = f"{tcp_config_entry.entry_id}_1"
-    for disabled_key in ("flap_swing", "web_min_setpoint", "web_max_setpoint"):
-        domain = "switch" if disabled_key == "flap_swing" else "number"
+    for disabled_key in (
+        "flap_swing",
+        "web_setpoint_restriction",
+        "web_min_setpoint",
+        "web_max_setpoint",
+    ):
+        domain = (
+            "switch"
+            if disabled_key in ("flap_swing", "web_setpoint_restriction")
+            else "number"
+        )
         reg_entry = ent_reg.async_get_entity_id(
             domain, DOMAIN, f"{prefix}_{disabled_key}"
         )
@@ -466,3 +496,66 @@ async def test_event_entity_and_bus_events_on_transitions(
         hass.states.get("binary_sensor.innova_fancoil_1_window_contact_in1").state
         == STATE_OFF
     )
+
+
+async def test_dynamic_setpoint_limits_and_repair_issues(
+    hass: HomeAssistant,
+    tcp_config_entry: MockConfigEntry,
+    patch_modbus_unit: MockModbusUnit,
+) -> None:
+    """Test dynamic climate min/max_temp limits, setpoint restriction switch, and Repair issue lifecycle."""
+    patch_modbus_unit.registers[InnovaRegistersModern.SPL_W] = 185  # 18.5 °C
+    patch_modbus_unit.registers[InnovaRegistersModern.SPH_W] = 255  # 25.5 °C
+    patch_modbus_unit.registers[InnovaRegistersModern.WEB] = 0x0000
+
+    assert await hass.config_entries.async_setup(tcp_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    climate_id = "climate.innova_fancoil_1_thermostat"
+    # Disabled web setpoint restriction keeps default 16.0 - 30.0 bounds
+    climate_state = hass.states.get(climate_id)
+    assert climate_state.attributes["min_temp"] == 16.0
+    assert climate_state.attributes["max_temp"] == 30.0
+
+    # Enable disabled-by-default switch and toggle it ON
+    ent_reg = er.async_get(hass)
+    switch_id = ent_reg.async_get_entity_id(
+        "switch", DOMAIN, f"{tcp_config_entry.entry_id}_1_web_setpoint_restriction"
+    )
+    assert switch_id is not None
+    ent_reg.async_update_entity(switch_id, disabled_by=None)
+    await hass.config_entries.async_reload(tcp_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    await hass.services.async_call(
+        "switch", SERVICE_TURN_ON, {ATTR_ENTITY_ID: switch_id}, blocking=True
+    )
+    assert (InnovaRegistersModern.WEB, 0x0020) in patch_modbus_unit.written_registers
+    climate_state = hass.states.get(climate_id)
+    assert climate_state.attributes["min_temp"] == 18.5
+    assert climate_state.attributes["max_temp"] == 25.5
+
+    # Repair issues are created when filter/fault bits appear and deleted when cleared
+    coordinator = tcp_config_entry.runtime_data
+    issue_reg = ir.async_get(hass)
+    filter_id = f"filter_cleaning_{tcp_config_entry.entry_id}"
+    fault_id = f"hardware_fault_{tcp_config_entry.entry_id}"
+
+    patch_modbus_unit.registers[InnovaRegistersModern.ALARMS] = (1 << 10) | (1 << 1)
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    filter_issue = issue_reg.async_get_issue(DOMAIN, filter_id)
+    fault_issue = issue_reg.async_get_issue(DOMAIN, fault_id)
+    assert filter_issue is not None
+    assert filter_issue.severity == ir.IssueSeverity.WARNING
+    assert fault_issue is not None
+    assert fault_issue.severity == ir.IssueSeverity.ERROR
+
+    # Clear both alarms -> repair issues automatically removed
+    patch_modbus_unit.registers[InnovaRegistersModern.ALARMS] = 0
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert issue_reg.async_get_issue(DOMAIN, filter_id) is None
+    assert issue_reg.async_get_issue(DOMAIN, fault_id) is None

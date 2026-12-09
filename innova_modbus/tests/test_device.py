@@ -237,3 +237,52 @@ async def test_fast_slow_polling_and_optional_batch_skipping() -> None:
     read_calls.clear()
     await device.async_update()
     assert (457, 1) not in read_calls
+
+
+@pytest.mark.asyncio
+async def test_detect_board_family_and_setpoint_restriction() -> None:
+    """Verify board family auto-detection (modern FW, modern SP, legacy SP, offline) and setpoint restriction."""
+    # 1. Modern board detected via firmware registers (198, 199)
+    modern_fw_unit = MockModbusUnit({0: 215, 1: 420, 2: 400, 198: 19, 199: 1190})
+    assert (
+        await InnovaFancoil.async_detect_board_family(modern_fw_unit, slave_id=1)
+        == InnovaBoardFamily.N273025D
+    )
+
+    # 2. Modern board without FW registers falls back to register 305 (modern SP)
+    modern_sp_unit = MockModbusUnit({0: 215, 1: 420, 2: 400, 305: 220})
+    assert (
+        await InnovaFancoil.async_detect_board_family(modern_sp_unit, slave_id=1)
+        == InnovaBoardFamily.N273025D
+    )
+
+    # 3. Legacy board rejects 198 and 305 with IllegalDataAddressError and responds on 231
+    class LegacyProbeUnit(MockModbusUnit):
+        async def read_holding_registers(self, address: int, count: int) -> list[int]:
+            if address in (198, 305):
+                raise IllegalDataAddressError(ExceptionCode.ILLEGAL_DATA_ADDRESS)
+            return await super().read_holding_registers(address, count)
+
+    legacy_unit = LegacyProbeUnit({0: 205, 1: 125, 2: 65026, 231: 210})
+    assert (
+        await InnovaFancoil.async_detect_board_family(legacy_unit, slave_id=2)
+        == InnovaBoardFamily.N273025C
+    )
+
+    # 4. Offline device propagates timeout error
+    class TimeoutUnit(MockModbusUnit):
+        async def read_holding_registers(self, address: int, count: int) -> list[int]:
+            raise ModbusTimeoutError("Device unreachable")
+
+    with pytest.raises(ModbusTimeoutError):
+        await InnovaFancoil.async_detect_board_family(TimeoutUnit(), slave_id=1)
+
+    # 5. async_set_setpoint_restriction toggles bit 5 on WEB register
+    ctrl_unit = MockModbusUnit({0: 215, 557: 0x0000})
+    device = InnovaFancoil(connection=ctrl_unit, slave_id=1)
+    await device.async_set_setpoint_restriction(True)
+    assert (InnovaRegistersModern.WEB, 0x0020) in ctrl_unit.written_registers
+    assert device.data.web_enable_setpoint_restriction is True
+    await device.async_set_setpoint_restriction(False)
+    assert (InnovaRegistersModern.WEB, 0x0000) in ctrl_unit.written_registers
+    assert device.data.web_enable_setpoint_restriction is False

@@ -8,8 +8,10 @@ from .const import (
     InnovaAction,
     InnovaBoardFamily,
     InnovaFanSpeed,
+    InnovaFanStatus,
     InnovaFlapMode,
     InnovaMode,
+    InnovaOperatingStatus,
     InnovaRegistersLegacy,
     InnovaRegistersModern,
 )
@@ -26,9 +28,11 @@ __all__ = [
     "InnovaBoardFamily",
     "InnovaData",
     "InnovaFanSpeed",
+    "InnovaFanStatus",
     "InnovaFancoil",
     "InnovaFlapMode",
     "InnovaMode",
+    "InnovaOperatingStatus",
     "InnovaRegistersLegacy",
     "InnovaRegistersModern",
 ]

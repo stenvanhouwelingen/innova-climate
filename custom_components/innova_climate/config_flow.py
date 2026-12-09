@@ -21,6 +21,7 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from modbus_connection import ModbusError
 
 from .const import (
+    BOARD_FAMILY_AUTO,
     CONF_BAUDRATE,
     CONF_BOARD_FAMILY,
     CONF_CONNECTION_TYPE,
@@ -72,7 +73,11 @@ def _board_family_selector() -> selector.SelectSelector:
     """Return a translated selector for Innova board family."""
     return selector.SelectSelector(
         selector.SelectSelectorConfig(
-            options=[InnovaBoardFamily.N273025D, InnovaBoardFamily.N273025C],
+            options=[
+                BOARD_FAMILY_AUTO,
+                InnovaBoardFamily.N273025D,
+                InnovaBoardFamily.N273025C,
+            ],
             translation_key="board_family",
             mode=selector.SelectSelectorMode.DROPDOWN,
         )
@@ -92,21 +97,26 @@ def _baudrate_selector() -> selector.SelectSelector:
 
 async def _async_validate_connection(
     hass: HomeAssistant, data: Mapping[str, Any]
-) -> None:
-    """Validate that the fancoil responds over the configured Modbus link."""
+) -> InnovaBoardFamily:
+    """Validate that the fancoil responds over Modbus and resolve board family."""
     slave_id = int(data[CONF_SLAVE_ID])
-    board_family = InnovaBoardFamily(
-        data.get(CONF_BOARD_FAMILY, InnovaBoardFamily.N273025D)
-    )
+    raw_family = data.get(CONF_BOARD_FAMILY, BOARD_FAMILY_AUTO)
     async with async_get_temporary_unit(
         hass, create_modbus_params(data), slave_id
     ) as unit:
+        if raw_family == BOARD_FAMILY_AUTO:
+            return await InnovaFancoil.async_detect_board_family(
+                connection=unit,
+                slave_id=slave_id,
+            )
+        board_family = InnovaBoardFamily(raw_family)
         device = InnovaFancoil(
             connection=unit,
             slave_id=slave_id,
             board_family=board_family,
         )
         await device.async_validate()
+        return board_family
 
 
 class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -182,7 +192,7 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
             host = str(user_input[CONF_HOST]).strip()
             port = int(user_input[CONF_PORT])
             slave_id = int(user_input[CONF_SLAVE_ID])
-            board_family = user_input.get(CONF_BOARD_FAMILY, InnovaBoardFamily.N273025D)
+            board_family = user_input.get(CONF_BOARD_FAMILY, BOARD_FAMILY_AUTO)
 
             entry_data: dict[str, Any] = {
                 CONF_CONNECTION_TYPE: CONNECTION_TYPE_TCP,
@@ -199,7 +209,9 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_configured()
 
             try:
-                await _async_validate_connection(self.hass, entry_data)
+                resolved_family = await _async_validate_connection(
+                    self.hass, entry_data
+                )
             except HomeAssistantError:
                 errors["base"] = "device_in_use"
             except (ModbusError, OSError, TimeoutError, RuntimeError) as err:
@@ -209,6 +221,7 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected error during discovery confirmation")
                 errors["base"] = "unknown"
             else:
+                entry_data[CONF_BOARD_FAMILY] = resolved_family
                 return self.async_create_entry(
                     title=_build_entry_title(
                         entry_data,
@@ -249,11 +262,9 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
                 probatio.Required(
                     CONF_BOARD_FAMILY,
-                    default=user_input.get(
-                        CONF_BOARD_FAMILY, InnovaBoardFamily.N273025D
-                    )
+                    default=user_input.get(CONF_BOARD_FAMILY, BOARD_FAMILY_AUTO)
                     if user_input is not None
-                    else InnovaBoardFamily.N273025D,
+                    else BOARD_FAMILY_AUTO,
                 ): _board_family_selector(),
             }
         )
@@ -302,7 +313,7 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
             serial_port = str(user_input[CONF_SERIAL_PORT]).strip()
             baudrate = int(user_input[CONF_BAUDRATE])
             slave_id = int(user_input[CONF_SLAVE_ID])
-            board_family = user_input.get(CONF_BOARD_FAMILY, InnovaBoardFamily.N273025D)
+            board_family = user_input.get(CONF_BOARD_FAMILY, BOARD_FAMILY_AUTO)
 
             entry_data: dict[str, Any] = {
                 CONF_CONNECTION_TYPE: CONNECTION_TYPE_SERIAL,
@@ -317,7 +328,9 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_configured()
 
             try:
-                await _async_validate_connection(self.hass, entry_data)
+                resolved_family = await _async_validate_connection(
+                    self.hass, entry_data
+                )
             except HomeAssistantError:
                 errors["base"] = "device_in_use"
             except (ModbusError, OSError, TimeoutError, RuntimeError) as err:
@@ -327,6 +340,7 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected error during serial setup")
                 errors["base"] = "unknown"
             else:
+                entry_data[CONF_BOARD_FAMILY] = resolved_family
                 return self.async_create_entry(
                     title=_build_entry_title(entry_data),
                     data=entry_data,
@@ -357,9 +371,9 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             probatio.Required(
                 CONF_BOARD_FAMILY,
-                default=user_input.get(CONF_BOARD_FAMILY, InnovaBoardFamily.N273025D)
+                default=user_input.get(CONF_BOARD_FAMILY, BOARD_FAMILY_AUTO)
                 if user_input is not None
-                else InnovaBoardFamily.N273025D,
+                else BOARD_FAMILY_AUTO,
             ): _board_family_selector(),
         }
 
@@ -379,7 +393,7 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
             host = str(user_input[CONF_HOST]).strip()
             port = int(user_input[CONF_PORT])
             slave_id = int(user_input[CONF_SLAVE_ID])
-            board_family = user_input.get(CONF_BOARD_FAMILY, InnovaBoardFamily.N273025D)
+            board_family = user_input.get(CONF_BOARD_FAMILY, BOARD_FAMILY_AUTO)
 
             entry_data: dict[str, Any] = {
                 CONF_CONNECTION_TYPE: CONNECTION_TYPE_TCP,
@@ -394,7 +408,9 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_configured()
 
             try:
-                await _async_validate_connection(self.hass, entry_data)
+                resolved_family = await _async_validate_connection(
+                    self.hass, entry_data
+                )
             except HomeAssistantError:
                 errors["base"] = "device_in_use"
             except (ModbusError, OSError, TimeoutError, RuntimeError) as err:
@@ -404,6 +420,7 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected error during TCP setup")
                 errors["base"] = "unknown"
             else:
+                entry_data[CONF_BOARD_FAMILY] = resolved_family
                 return self.async_create_entry(
                     title=_build_entry_title(entry_data),
                     data=entry_data,
@@ -439,11 +456,9 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
                 probatio.Required(
                     CONF_BOARD_FAMILY,
-                    default=user_input.get(
-                        CONF_BOARD_FAMILY, InnovaBoardFamily.N273025D
-                    )
+                    default=user_input.get(CONF_BOARD_FAMILY, BOARD_FAMILY_AUTO)
                     if user_input is not None
-                    else InnovaBoardFamily.N273025D,
+                    else BOARD_FAMILY_AUTO,
                 ): _board_family_selector(),
             }
         )
@@ -490,7 +505,9 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
                     return self.async_abort(reason="already_configured")
 
             try:
-                await _async_validate_connection(self.hass, merged_data)
+                resolved_family = await _async_validate_connection(
+                    self.hass, merged_data
+                )
             except HomeAssistantError:
                 errors["base"] = "device_in_use"
             except (ModbusError, OSError, TimeoutError, RuntimeError) as err:
@@ -500,6 +517,8 @@ class InnovaClimateConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected error during reconfiguration")
                 errors["base"] = "unknown"
             else:
+                updated_input[CONF_BOARD_FAMILY] = resolved_family
+                merged_data[CONF_BOARD_FAMILY] = resolved_family
                 return self.async_update_reload_and_abort(
                     reconfigure_entry,
                     unique_id=new_unique_id,

@@ -10,14 +10,18 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from modbus_connection import ModbusError
 
 from .const import DEFAULT_POLL_INTERVAL, DOMAIN, EVENT_INNOVA_ALARM
-from .innova_modbus import InnovaData, InnovaFancoil
+from .innova_modbus import InnovaBoardFamily, InnovaData, InnovaFancoil
 
 _LOGGER = logging.getLogger(__name__)
+
+MODERN_HARDWARE_FAULT_MASK = 0x00D7  # Bits 0, 1, 2, 4, 6, 7
+LEGACY_HARDWARE_FAULT_MASK = 0x0017  # Bits 0, 1, 2, 4
 
 type InnovaConfigEntry = ConfigEntry[InnovaDataUpdateCoordinator]
 
@@ -90,6 +94,17 @@ class InnovaDataUpdateCoordinator(DataUpdateCoordinator[InnovaData]):
 
         return remove
 
+    @callback
+    def async_handle_connection_lost(self) -> None:
+        """Immediately mark coordinator entities unavailable when Modbus link drops."""
+        self.async_set_update_error(
+            UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="communication_error",
+                translation_placeholders={"error": "Connection lost"},
+            )
+        )
+
     async def _async_update_data(self) -> InnovaData:
         """Fetch the latest data from the fancoil."""
         try:
@@ -101,8 +116,53 @@ class InnovaDataUpdateCoordinator(DataUpdateCoordinator[InnovaData]):
                 translation_placeholders={"error": str(err)},
             ) from err
 
+        self._sync_repair_issues(data)
         self._check_and_fire_events(data)
         return data
+
+    def _sync_repair_issues(self, data: InnovaData) -> None:
+        """Create or clear Home Assistant Repair issues based on fancoil alarms."""
+        entry_id = self.config_entry.entry_id
+        filter_issue_id = f"filter_cleaning_{entry_id}"
+        fault_issue_id = f"hardware_fault_{entry_id}"
+
+        if data.board_family == InnovaBoardFamily.N273025D and bool(
+            data.raw_alarms & (1 << 10)
+        ):
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                filter_issue_id,
+                is_fixable=False,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="filter_cleaning_required",
+                translation_placeholders={"name": self.config_entry.title},
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, filter_issue_id)
+
+        fault_mask = (
+            MODERN_HARDWARE_FAULT_MASK
+            if data.board_family == InnovaBoardFamily.N273025D
+            else LEGACY_HARDWARE_FAULT_MASK
+        )
+        if bool(data.raw_alarms & fault_mask):
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                fault_issue_id,
+                is_fixable=False,
+                is_persistent=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key="hardware_fault",
+                translation_placeholders={
+                    "name": self.config_entry.title,
+                    "fault": data.alarm_description,
+                },
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, fault_issue_id)
 
     def _check_and_fire_events(self, data: InnovaData) -> None:
         """Check for state transitions and fire Home Assistant bus events."""

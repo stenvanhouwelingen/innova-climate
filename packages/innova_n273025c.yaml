@@ -4,6 +4,11 @@ modbus_controller:
     modbus_id: modbus_bus
     setup_priority: -10
     update_interval: 10s
+  - id: innova_fan_slow
+    address: 1
+    modbus_id: modbus_bus
+    setup_priority: -10
+    update_interval: 300s
 
 climate:
   - platform: innova_climate
@@ -35,7 +40,7 @@ sensor:
     filters:
       - multiply: 0.1
     internal: true
-    force_new_range: true
+    reuse_previous_range: false
 
   # ==========================================
   # VISIBLE TEMPERATURE & HUMIDITY SENSORS
@@ -55,8 +60,7 @@ sensor:
     device_class: "temperature"
     state_class: "measurement"
     accuracy_decimals: 1
-    force_new_range: true
-    skip_updates: 2
+    reuse_previous_range: false
 
   - platform: modbus_controller
     modbus_controller_id: innova_fan
@@ -73,8 +77,7 @@ sensor:
     device_class: "temperature"
     state_class: "measurement"
     accuracy_decimals: 1
-    force_new_range: true
-    skip_updates: 2
+    reuse_previous_range: false
 
   - platform: modbus_controller
     modbus_controller_id: innova_fan
@@ -92,8 +95,7 @@ sensor:
     device_class: "humidity"
     state_class: "measurement"
     accuracy_decimals: 0
-    force_new_range: true
-    skip_updates: 5
+    reuse_previous_range: false
 
   # ==========================================
   # SYSTEM & DIAGNOSTICS SENSORS
@@ -115,7 +117,7 @@ sensor:
     address: 105
     value_type: U_WORD
     internal: true
-    force_new_range: true
+    reuse_previous_range: false
     on_value:
       then:
         - text_sensor.template.publish:
@@ -148,7 +150,7 @@ sensor:
     address: 104
     value_type: U_WORD
     internal: true
-    force_new_range: true
+    reuse_previous_range: false
     on_value:
       then:
         - text_sensor.template.publish:
@@ -221,15 +223,14 @@ binary_sensor:
     entity_category: "diagnostic"
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Webserver Settings Bypassed"
     id: webserver_bypassed
     register_type: holding
     address: 247
     bitmask: 0x0080
     entity_category: "diagnostic"
-    force_new_range: true
-    skip_updates: 29
+    reuse_previous_range: false
 
 number:
   # ==========================================
@@ -250,12 +251,13 @@ number:
     max_value: 30
     step: 0.5
     internal: true
+    reuse_previous_range: false
 
   # ==========================================
   # VISIBLE NUMBERS
   # ==========================================
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Room Temperature Calibration Offset"
     id: t1_sensor_offset
     register_type: holding
@@ -272,11 +274,10 @@ number:
     unit_of_measurement: "°C"
     device_class: "temperature_delta"
     entity_category: "config"
-    force_new_range: true
-    skip_updates: 29
+    reuse_previous_range: false
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Web Minimum Setpoint"
     id: web_min_setpoint
     register_type: holding
@@ -293,11 +294,10 @@ number:
     unit_of_measurement: "°C"
     device_class: "temperature"
     entity_category: "config"
-    force_new_range: true
-    skip_updates: 29
+    reuse_previous_range: false
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Web Maximum Setpoint"
     id: web_max_setpoint
     register_type: holding
@@ -314,11 +314,10 @@ number:
     unit_of_measurement: "°C"
     device_class: "temperature"
     entity_category: "config"
-    force_new_range: true
-    skip_updates: 29
+    reuse_previous_range: false
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Minimum Water Temperature Heating (LLO)"
     id: min_water_temp_heating
     register_type: holding
@@ -335,11 +334,10 @@ number:
     unit_of_measurement: "°C"
     device_class: "temperature"
     entity_category: "config"
-    force_new_range: true
-    skip_updates: 29
+    reuse_previous_range: false
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Maximum Water Temperature Cooling (LHI)"
     id: max_water_temp_cooling
     register_type: holding
@@ -356,8 +354,7 @@ number:
     unit_of_measurement: "°C"
     device_class: "temperature"
     entity_category: "config"
-    force_new_range: true
-    skip_updates: 29
+    reuse_previous_range: false
 
 select:
   # ==========================================
@@ -374,7 +371,7 @@ select:
       "Cooling": 5
     optimistic: true
     internal: true
-    force_new_range: true
+    reuse_previous_range: false
 
   - platform: modbus_controller
     modbus_controller_id: innova_fan
@@ -392,7 +389,7 @@ select:
       if (mode == 3) return std::string("Max");
       return std::string("Auto");
     optimistic: true
-    force_new_range: true
+    reuse_previous_range: false
 
 switch:
   # ==========================================
@@ -405,7 +402,7 @@ switch:
     address: 201
     bitmask: 0x0080
     internal: true
-    skip_updates: 1000
+    reuse_previous_range: false
     on_turn_on:
       - lambda: 'id(power_switch).publish_state(true);'
     on_turn_off:
@@ -415,126 +412,126 @@ switch:
   # VISIBLE SWITCHES
   # ==========================================
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Keypad Lock"
     id: keypad_lock
     register_type: holding
     address: 201
     bitmask: 0x0010
     entity_category: "config"
-    skip_updates: 1000
+    reuse_previous_range: false
     on_turn_on:
       - lambda: 'id(keypad_lock).publish_state(true);'
     on_turn_off:
       - lambda: 'id(keypad_lock).publish_state(false);'
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Web LED Off"
     id: web_led_off
     register_type: holding
     address: 247
     bitmask: 0x0001
     entity_category: "config"
-    skip_updates: 1000
+    reuse_previous_range: false
     on_turn_on:
       - lambda: 'id(web_led_off).publish_state(true);'
     on_turn_off:
       - lambda: 'id(web_led_off).publish_state(false);'
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Web Force Off"
     id: web_force_off
     register_type: holding
     address: 247
     bitmask: 0x0002
     entity_category: "config"
-    skip_updates: 1000
+    reuse_previous_range: false
     on_turn_on:
       - lambda: 'id(web_force_off).publish_state(true);'
     on_turn_off:
       - lambda: 'id(web_force_off).publish_state(false);'
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Web Disable Mode Change"
     id: web_disable_mode_change
     register_type: holding
     address: 247
     bitmask: 0x0004
     entity_category: "config"
-    skip_updates: 1000
+    reuse_previous_range: false
     on_turn_on:
       - lambda: 'id(web_disable_mode_change).publish_state(true);'
     on_turn_off:
       - lambda: 'id(web_disable_mode_change).publish_state(false);'
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Web Disable Power Control"
     id: web_disable_power_control
     register_type: holding
     address: 247
     bitmask: 0x0008
     entity_category: "config"
-    skip_updates: 1000
+    reuse_previous_range: false
     on_turn_on:
       - lambda: 'id(web_disable_power_control).publish_state(true);'
     on_turn_off:
       - lambda: 'id(web_disable_power_control).publish_state(false);'
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Web Inhibit Extremes"
     id: web_inhibit_extremes
     register_type: holding
     address: 247
     bitmask: 0x0010
     entity_category: "config"
-    skip_updates: 1000
+    reuse_previous_range: false
     on_turn_on:
       - lambda: 'id(web_inhibit_extremes).publish_state(true);'
     on_turn_off:
       - lambda: 'id(web_inhibit_extremes).publish_state(false);'
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Web Enable Setpoint Restriction"
     id: web_enable_setpoint_restriction
     register_type: holding
     address: 247
     bitmask: 0x0020
     entity_category: "config"
-    skip_updates: 1000
+    reuse_previous_range: false
     on_turn_on:
       - lambda: 'id(web_enable_setpoint_restriction).publish_state(true);'
     on_turn_off:
       - lambda: 'id(web_enable_setpoint_restriction).publish_state(false);'
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Web Disable All Keys"
     id: web_disable_all_keys
     register_type: holding
     address: 247
     bitmask: 0x0040
     entity_category: "config"
-    skip_updates: 1000
+    reuse_previous_range: false
     on_turn_on:
       - lambda: 'id(web_disable_all_keys).publish_state(true);'
     on_turn_off:
       - lambda: 'id(web_disable_all_keys).publish_state(false);'
 
   - platform: modbus_controller
-    modbus_controller_id: innova_fan
+    modbus_controller_id: innova_fan_slow
     name: "Web Disable Seasonal Key"
     id: web_disable_seasonal_key
     register_type: holding
     address: 247
     bitmask: 0x0100
     entity_category: "config"
-    skip_updates: 1000
+    reuse_previous_range: false
     on_turn_on:
       - lambda: 'id(web_disable_seasonal_key).publish_state(true);'
     on_turn_off:

@@ -17,7 +17,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import InnovaConfigEntry, InnovaDataUpdateCoordinator
 from .entity import InnovaEntity
-from .innova_modbus import InnovaData
+from .innova_modbus import InnovaData, InnovaFanStatus, InnovaOperatingStatus
 
 PARALLEL_UPDATES = 0
 
@@ -66,14 +66,18 @@ SENSOR_DESCRIPTIONS: tuple[InnovaSensorEntityDescription, ...] = (
     InnovaSensorEntityDescription(
         key="status_description",
         translation_key="status_description",
+        device_class=SensorDeviceClass.ENUM,
+        options=[status.value for status in InnovaOperatingStatus],
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda data: data.status_description,
+        value_fn=lambda data: data.operating_status.value,
     ),
     InnovaSensorEntityDescription(
         key="fan_status_description",
         translation_key="fan_status_description",
+        device_class=SensorDeviceClass.ENUM,
+        options=[status.value for status in InnovaFanStatus],
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda data: data.fan_status_description,
+        value_fn=lambda data: data.fan_status.value,
     ),
     InnovaSensorEntityDescription(
         key="firmware_release",

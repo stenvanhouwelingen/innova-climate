@@ -82,6 +82,7 @@
     },
     "board_family": {
       "options": {
+        "auto": "Automatisch detecteren (Aanbevolen)",
         "n273025d": "Modern (OSMO, AirLeaf, FÄRNA, Filomuro M7/PU)",
         "n273025c": "Legacy / Bridge (Filoterra, INN-FR-B32)"
       }
@@ -127,10 +128,32 @@
         "name": "Diagnostiek"
       },
       "status_description": {
-        "name": "Bedrijfsstatus"
+        "name": "Bedrijfsstatus",
+        "state": {
+          "standby": "Standby",
+          "antifreeze": "Vorstbeveiliging",
+          "cooling_waiting_water": "Koelen (Wachten op water)",
+          "heating_waiting_water": "Verwarmen (Wachten op water)",
+          "idle_waiting_water": "Inactief (Wachten op water)",
+          "cooling": "Koelen",
+          "heating": "Verwarmen",
+          "idle": "Inactief"
+        }
       },
       "fan_status_description": {
-        "name": "Ventilatorstatus"
+        "name": "Ventilatorstatus",
+        "state": {
+          "stopped_standby": "Gestopt (Standby)",
+          "running_antifreeze": "Draait (Vorstbeveiliging)",
+          "stopped_water_cooling": "Gestopt (Watertemperatuur ongeschikt om te koelen)",
+          "stopped_water_heating": "Gestopt (Watertemperatuur ongeschikt om te verwarmen)",
+          "stopped_water_t2": "Gestopt (Onvoldoende aanvoerwater T2)",
+          "stopped_water_t3": "Gestopt (Onvoldoende wisselaarwater T3)",
+          "stopped_water_trend": "Gestopt (Onvoldoende watertemperatuurverloop)",
+          "stopped_water_safety": "Gestopt (Ongeschikt water / veiligheidsvertraging)",
+          "running": "Draait",
+          "stopped_target_reached": "Gestopt (Doeltemperatuur bereikt)"
+        }
       },
       "firmware_release": {
         "name": "Firmwareversie"
@@ -162,6 +185,9 @@
       },
       "flap_swing": {
         "name": "Lamel zwenkfunctie"
+      },
+      "web_setpoint_restriction": {
+        "name": "Web Setpointgrenzen Afdwingen"
       }
     },
     "select": {
@@ -285,6 +311,16 @@
     },
     "invalid_option": {
       "message": "Niet-ondersteunde optie {option} geselecteerd."
+    }
+  },
+  "issues": {
+    "filter_cleaning_required": {
+      "title": "Luchtfilter reiniging vereist voor {name}",
+      "description": "De Innova fancoil controller voor {name} meldt dat het luchtfilter gereinigd moet worden. Reinig of vervang het filter volgens de instructies van de fabrikant."
+    },
+    "hardware_fault": {
+      "title": "Hardwarestoring gemeld voor {name}",
+      "description": "De Innova fancoil controller voor {name} meldt een actieve storing: {fault}. Controleer de sensoren, watertoevoer en Modbus-bekabeling."
     }
   }
 }

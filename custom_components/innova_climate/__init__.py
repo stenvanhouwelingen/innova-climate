@@ -66,6 +66,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: InnovaConfigEntry) -> bo
 
     entry.runtime_data = coordinator
     entry.async_on_unload(coordinator.async_cancel_pending_refresh)
+    entry.async_on_unload(
+        unit.on_connection_lost(coordinator.async_handle_connection_lost)
+    )
     entry.async_on_unload(entry.add_update_listener(async_update_options))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -81,3 +84,11 @@ async def async_update_options(hass: HomeAssistant, entry: InnovaConfigEntry) ->
 async def async_unload_entry(hass: HomeAssistant, entry: InnovaConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: InnovaConfigEntry) -> None:
+    """Clean up active repair issues when a config entry is removed."""
+    from homeassistant.helpers import issue_registry as ir
+
+    ir.async_delete_issue(hass, DOMAIN, f"filter_cleaning_{entry.entry_id}")
+    ir.async_delete_issue(hass, DOMAIN, f"hardware_fault_{entry.entry_id}")

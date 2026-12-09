@@ -19,8 +19,10 @@ from .const import (
     InnovaAction,
     InnovaBoardFamily,
     InnovaFanSpeed,
+    InnovaFanStatus,
     InnovaFlapMode,
     InnovaMode,
+    InnovaOperatingStatus,
     InnovaRegistersLegacy,
     InnovaRegistersModern,
 )
@@ -116,6 +118,70 @@ class InnovaFancoil:
                 raise RuntimeError(
                     f"Unexpected register count ({len(vals)}) reading core registers from slave {self._slave_id}"
                 )
+
+    @classmethod
+    async def async_detect_board_family(
+        cls,
+        connection: ModbusUnit | ModbusConnectionProtocol | Any,
+        slave_id: int = 1,
+    ) -> InnovaBoardFamily:
+        """Auto-detect modern (n273025d) vs legacy (n273025c) board family."""
+        probe = cls(
+            connection=connection,
+            slave_id=slave_id,
+            board_family=InnovaBoardFamily.N273025D,
+        )
+        await probe.async_validate()
+
+        async with probe._lock:
+            # 1. Try modern FW_RELEASE / FW_ID registers (198, 199)
+            try:
+                fw_vals = await probe._read_registers(
+                    InnovaRegistersModern.FW_RELEASE, 2
+                )
+                if len(fw_vals) >= 2 and (fw_vals[0] > 0 or fw_vals[1] > 0):
+                    return InnovaBoardFamily.N273025D
+            except (
+                ModbusConnectionError,
+                ModbusTimeoutError,
+                TimeoutError,
+                OSError,
+            ):
+                raise
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Modern FW probe skipped for slave %d: %s", slave_id, err)
+
+            # 2. Try modern target setpoint register (305)
+            try:
+                sp_modern = await probe._read_registers(InnovaRegistersModern.SP, 1)
+                if sp_modern and 50 <= sp_modern[0] <= 400:
+                    return InnovaBoardFamily.N273025D
+            except (
+                ModbusConnectionError,
+                ModbusTimeoutError,
+                TimeoutError,
+                OSError,
+            ):
+                raise
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Modern SP probe skipped for slave %d: %s", slave_id, err)
+
+            # 3. Try legacy target setpoint register (231)
+            try:
+                sp_legacy = await probe._read_registers(InnovaRegistersLegacy.SP, 1)
+                if sp_legacy and 50 <= sp_legacy[0] <= 400:
+                    return InnovaBoardFamily.N273025C
+            except (
+                ModbusConnectionError,
+                ModbusTimeoutError,
+                TimeoutError,
+                OSError,
+            ):
+                raise
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Legacy SP probe skipped for slave %d: %s", slave_id, err)
+
+        return InnovaBoardFamily.N273025D
 
     async def async_update(self) -> InnovaData:
         """Fetch all device registers in safe batches and parse into InnovaData."""
@@ -307,10 +373,14 @@ class InnovaFancoil:
         self.data.raw_program = new_prg
         if not power_on:
             self.data.action = InnovaAction.STANDBY
+            self.data.operating_status = InnovaOperatingStatus.STANDBY
+            self.data.fan_status = InnovaFanStatus.STOPPED_STANDBY
             self.data.status_description = "Standby"
             self.data.fan_status_description = "Stopped (Standby)"
         elif self.data.action == InnovaAction.STANDBY:
             self.data.action = InnovaAction.IDLE
+            self.data.operating_status = InnovaOperatingStatus.IDLE
+            self.data.fan_status = InnovaFanStatus.STOPPED_TARGET_REACHED
             self.data.status_description = "Idle"
             self.data.fan_status_description = "Stopped (Target reached)"
 
@@ -346,6 +416,20 @@ class InnovaFancoil:
             new_web = (current_web | (1 << 0)) if led_off else (current_web & ~(1 << 0))
             await self._write_register(web_reg, new_web)
             self.data.web_led_off = led_off
+            self.data.raw_web_flags = new_web
+
+    async def async_set_setpoint_restriction(self, enabled: bool) -> None:
+        """Enable or disable web setpoint min/max bounds (Bit 5 of WEB register)."""
+        async with self._lock:
+            web_reg = (
+                InnovaRegistersModern.WEB
+                if self._board_family == InnovaBoardFamily.N273025D
+                else InnovaRegistersLegacy.WEB
+            )
+            current_web = self.data.raw_web_flags
+            new_web = (current_web | (1 << 5)) if enabled else (current_web & ~(1 << 5))
+            await self._write_register(web_reg, new_web)
+            self.data.web_enable_setpoint_restriction = enabled
             self.data.raw_web_flags = new_web
 
     async def async_set_flap_swing(self, swing: bool) -> None:

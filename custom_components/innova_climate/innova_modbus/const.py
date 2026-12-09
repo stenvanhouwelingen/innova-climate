@@ -39,6 +39,34 @@ class InnovaAction(StrEnum):
     COOLING = "cooling"
 
 
+class InnovaOperatingStatus(StrEnum):
+    """High-level fancoil operating status values."""
+
+    STANDBY = "standby"
+    ANTIFREEZE = "antifreeze"
+    COOLING_WAITING_WATER = "cooling_waiting_water"
+    HEATING_WAITING_WATER = "heating_waiting_water"
+    IDLE_WAITING_WATER = "idle_waiting_water"
+    COOLING = "cooling"
+    HEATING = "heating"
+    IDLE = "idle"
+
+
+class InnovaFanStatus(StrEnum):
+    """Ventilation fan operating and interlock status values."""
+
+    STOPPED_STANDBY = "stopped_standby"
+    RUNNING_ANTIFREEZE = "running_antifreeze"
+    STOPPED_WATER_COOLING = "stopped_water_cooling"
+    STOPPED_WATER_HEATING = "stopped_water_heating"
+    STOPPED_WATER_T2 = "stopped_water_t2"
+    STOPPED_WATER_T3 = "stopped_water_t3"
+    STOPPED_WATER_TREND = "stopped_water_trend"
+    STOPPED_WATER_SAFETY = "stopped_water_safety"
+    RUNNING = "running"
+    STOPPED_TARGET_REACHED = "stopped_target_reached"
+
+
 class InnovaFlapMode(StrEnum):
     """Innova Filomuro motorized flap mode / position."""
 

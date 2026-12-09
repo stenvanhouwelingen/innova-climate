@@ -87,3 +87,56 @@ async def test_options_update_reloads_entry(
         tcp_config_entry.runtime_data.update_interval.total_seconds()
         == pytest.approx(30.0)
     )
+
+
+async def test_connection_lost_marks_unavailable_and_remove_clears_repairs(
+    hass: HomeAssistant,
+    tcp_config_entry: MockConfigEntry,
+    patch_modbus_unit: MockModbusUnit,
+) -> None:
+    """Verify connection_lost marks entities unavailable immediately and removing entry clears repairs."""
+    from homeassistant.const import STATE_UNAVAILABLE
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.innova_climate.const import DOMAIN
+    from custom_components.innova_climate.innova_modbus import InnovaRegistersModern
+
+    patch_modbus_unit.registers[InnovaRegistersModern.ALARMS] = (1 << 10) | (1 << 1)
+
+    assert await hass.config_entries.async_setup(tcp_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    issue_reg = ir.async_get(hass)
+    assert (
+        issue_reg.async_get_issue(
+            DOMAIN, f"filter_cleaning_{tcp_config_entry.entry_id}"
+        )
+        is not None
+    )
+    assert (
+        issue_reg.async_get_issue(DOMAIN, f"hardware_fault_{tcp_config_entry.entry_id}")
+        is not None
+    )
+
+    patch_modbus_unit.trigger_connection_lost()
+    await hass.async_block_till_done()
+
+    assert tcp_config_entry.runtime_data.last_update_success is False
+    assert (
+        hass.states.get("climate.innova_fancoil_1_thermostat").state
+        == STATE_UNAVAILABLE
+    )
+
+    assert await hass.config_entries.async_remove(tcp_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert (
+        issue_reg.async_get_issue(
+            DOMAIN, f"filter_cleaning_{tcp_config_entry.entry_id}"
+        )
+        is None
+    )
+    assert (
+        issue_reg.async_get_issue(DOMAIN, f"hardware_fault_{tcp_config_entry.entry_id}")
+        is None
+    )

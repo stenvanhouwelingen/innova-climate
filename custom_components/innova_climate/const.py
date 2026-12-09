@@ -21,6 +21,7 @@ CONF_SCAN_INTERVAL: Final = "scan_interval"
 # Connection Types
 CONNECTION_TYPE_SERIAL: Final = "serial"
 CONNECTION_TYPE_TCP: Final = "tcp"
+BOARD_FAMILY_AUTO: Final = "auto"
 
 # Defaults
 DEFAULT_BAUDRATE: Final = 9600

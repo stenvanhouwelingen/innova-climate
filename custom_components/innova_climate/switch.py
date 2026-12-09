@@ -59,6 +59,14 @@ SWITCH_DESCRIPTIONS: tuple[InnovaSwitchEntityDescription, ...] = (
         is_on_fn=lambda data: data.flap_swing,
         set_fn=lambda device, val: device.async_set_flap_swing(val),
     ),
+    InnovaSwitchEntityDescription(
+        key="web_setpoint_restriction",
+        translation_key="web_setpoint_restriction",
+        entity_category=EntityCategory.CONFIG,
+        entity_registry_enabled_default=False,
+        is_on_fn=lambda data: data.web_enable_setpoint_restriction,
+        set_fn=lambda device, val: device.async_set_setpoint_restriction(val),
+    ),
 )
 
 

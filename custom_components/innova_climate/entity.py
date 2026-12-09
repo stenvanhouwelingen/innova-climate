@@ -10,7 +10,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from modbus_connection import ModbusError
 
-from .const import DOMAIN
+from .const import CONF_CONNECTION_TYPE, CONF_HOST, CONNECTION_TYPE_TCP, DOMAIN
 from .coordinator import InnovaDataUpdateCoordinator
 
 
@@ -38,12 +38,28 @@ class InnovaEntity(CoordinatorEntity[InnovaDataUpdateCoordinator]):
             if self.coordinator.data.firmware_release is not None
             else None
         )
+        hw_version = (
+            str(self.coordinator.data.firmware_id)
+            if self.coordinator.data.firmware_id is not None
+            else None
+        )
+        configuration_url: str | None = None
+        entry_data = self.coordinator.config_entry.data
+        if entry_data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TCP:
+            host = str(entry_data.get(CONF_HOST, "")).strip()
+            if host:
+                formatted_host = (
+                    f"[{host}]" if ":" in host and not host.startswith("[") else host
+                )
+                configuration_url = f"http://{formatted_host}"
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.device_identifier)},
             name=f"Innova Fancoil ({self.coordinator.device.slave_id})",
             manufacturer="Innova",
             model=f"Fancoil Control Board ({board_family.upper()})",
             sw_version=sw_version,
+            hw_version=hw_version,
+            configuration_url=configuration_url,
         )
 
     async def _async_execute_command(self, coro: Coroutine[Any, Any, None]) -> None:

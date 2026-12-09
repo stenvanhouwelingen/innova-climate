@@ -4,8 +4,10 @@ from innova_modbus.const import (
     InnovaAction,
     InnovaBoardFamily,
     InnovaFanSpeed,
+    InnovaFanStatus,
     InnovaFlapMode,
     InnovaMode,
+    InnovaOperatingStatus,
 )
 from innova_modbus.model import InnovaData
 
@@ -43,6 +45,9 @@ def test_modern_registers_decoding():
     assert data.fan_speed == InnovaFanSpeed.NIGHT
     assert data.power_on is True
     assert data.action == InnovaAction.HEATING
+    assert data.operating_status == InnovaOperatingStatus.HEATING
+    assert data.fan_status == InnovaFanStatus.RUNNING
+    assert data.master_timeout is False
     assert data.supervisor_mode is True
     assert data.flap_swing is True
     assert data.flap_mode == InnovaFlapMode.SWING
@@ -62,7 +67,7 @@ def test_legacy_registers_decoding():
         1: 120,  # Inlet water T2: 12.0 °C
         2: 115,  # Coil water T3: 11.5 °C
         20: 0,  # No RH sensor
-        104: 0x0001,  # Status: Cooling active (bit 0)
+        104: 0x0401,  # Status: Cooling active (bit 0) + Master Timeout (bit 10)
         105: 0x0000,  # No alarms
         201: 0x0003,  # Program: Max speed (011), Power ON (bit 7 is 0)
         218: 270,  # LLO Min water temp heating: 27.0 °C
@@ -84,6 +89,9 @@ def test_legacy_registers_decoding():
     assert data.fan_speed == InnovaFanSpeed.MAX
     assert data.power_on is True
     assert data.action == InnovaAction.COOLING
+    assert data.operating_status == InnovaOperatingStatus.COOLING
+    assert data.fan_status == InnovaFanStatus.RUNNING
+    assert data.master_timeout is True
     assert data.fan_status_description == "Running"
     assert data.supervisor_mode is True
     assert data.web_disable_mode_change is True
@@ -109,6 +117,8 @@ def test_alarm_and_sensor_disconnection():
     assert data.power_on is False
     assert data.mode == InnovaMode.OFF
     assert data.action == InnovaAction.STANDBY
+    assert data.operating_status == InnovaOperatingStatus.STANDBY
+    assert data.fan_status == InnovaFanStatus.STOPPED_STANDBY
     assert data.status_description == "Standby"
     assert data.fan_status_description == "Stopped (Standby)"
 
@@ -124,6 +134,8 @@ def test_status_water_wait_and_idle_fan_stopped():
         }
     )
     assert data_wait.action == InnovaAction.IDLE
+    assert data_wait.operating_status == InnovaOperatingStatus.HEATING_WAITING_WATER
+    assert data_wait.fan_status == InnovaFanStatus.STOPPED_WATER_HEATING
     assert data_wait.status_description == "Heating (Waiting for water)"
     assert data_wait.fan_status_description == "Stopped (Water unsuitable for heating)"
     assert data_wait.flap_mode == InnovaFlapMode.POSITION_1
@@ -132,5 +144,7 @@ def test_status_water_wait_and_idle_fan_stopped():
     # 2. Idle (target reached, status == 0)
     data_idle = InnovaData.from_registers_modern({150: 0x0000, 553: 0x0000})
     assert data_idle.action == InnovaAction.IDLE
+    assert data_idle.operating_status == InnovaOperatingStatus.IDLE
+    assert data_idle.fan_status == InnovaFanStatus.STOPPED_TARGET_REACHED
     assert data_idle.status_description == "Idle"
     assert data_idle.fan_status_description == "Stopped (Target reached)"

@@ -14,10 +14,15 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
-from modbus_connection import ModbusTimeoutError
+from modbus_connection import (
+    ExceptionCode,
+    IllegalDataAddressError,
+    ModbusTimeoutError,
+)
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.innova_climate.const import (
+    BOARD_FAMILY_AUTO,
     CONF_BAUDRATE,
     CONF_BOARD_FAMILY,
     CONF_CONNECTION_TYPE,
@@ -31,7 +36,7 @@ from custom_components.innova_climate.const import (
     DOMAIN,
 )
 from custom_components.innova_climate.innova_modbus import InnovaBoardFamily
-from tests.conftest import MockModbusUnit
+from tests.conftest import MockModbusUnit, build_legacy_registers
 
 
 async def test_user_tcp_flow_success_and_validation_errors(
@@ -321,3 +326,64 @@ async def test_reconfigure_serial_entry(
     assert serial_config_entry.data[CONF_SERIAL_PORT] == "/dev/ttyUSB1"
     assert serial_config_entry.data[CONF_BAUDRATE] == 19200
     assert serial_config_entry.unique_id == "innova_serial_/dev/ttyUSB1_4"
+
+
+async def test_auto_detect_board_family(
+    hass: HomeAssistant,
+    patch_modbus_unit: MockModbusUnit,
+) -> None:
+    """Test BOARD_FAMILY_AUTO resolves both modern N273025D and legacy N273025C units."""
+    # 1. Modern board auto-detected (default BOARD_FAMILY_AUTO)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_CONNECTION_TYPE: CONNECTION_TYPE_TCP},
+    )
+    with patch("custom_components.innova_climate.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_HOST: "192.168.1.81",
+                CONF_PORT: 8899,
+                CONF_SLAVE_ID: 1,
+                CONF_BOARD_FAMILY: BOARD_FAMILY_AUTO,
+            },
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_BOARD_FAMILY] == InnovaBoardFamily.N273025D
+
+    # 2. Legacy board auto-detected when firmware (198) and modern SP (305) fail with IllegalDataAddressError
+    class LegacyAutoUnit(MockModbusUnit):
+        async def read_holding_registers(self, address: int, count: int) -> list[int]:
+            if address in (198, 305):
+                raise IllegalDataAddressError(ExceptionCode.ILLEGAL_DATA_ADDRESS)
+            return await super().read_holding_registers(address, count)
+
+    legacy_unit = LegacyAutoUnit(build_legacy_registers())
+    with (
+        patch(
+            "custom_components.innova_climate.config_flow.async_get_temporary_unit"
+        ) as mock_temp,
+        patch("custom_components.innova_climate.async_setup_entry", return_value=True),
+    ):
+        mock_temp.return_value.__aenter__.return_value = legacy_unit
+        res2 = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_USER}
+        )
+        res2 = await hass.config_entries.flow.async_configure(
+            res2["flow_id"],
+            {CONF_CONNECTION_TYPE: CONNECTION_TYPE_TCP},
+        )
+        res2 = await hass.config_entries.flow.async_configure(
+            res2["flow_id"],
+            {
+                CONF_HOST: "192.168.1.82",
+                CONF_PORT: 8899,
+                CONF_SLAVE_ID: 2,
+                CONF_BOARD_FAMILY: BOARD_FAMILY_AUTO,
+            },
+        )
+    assert res2["type"] is FlowResultType.CREATE_ENTRY
+    assert res2["data"][CONF_BOARD_FAMILY] == InnovaBoardFamily.N273025C
