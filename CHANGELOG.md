@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [2.0.0] - 2026-12-09
+## [2.0.0] - 2026-12-11
 
 ### ⚠️ Breaking Changes
 * **Home Assistant `2026.11.0+` Minimum Version**: The custom integration now targets Home Assistant `2026.11.0+` (`hacs.json`), using Home Assistant's native `modbus` / `usb` core dependencies, `modbus-connection`, `probatio`, and `SerialPortSelector` (`serialx` + ESPHome `serial_proxy`).

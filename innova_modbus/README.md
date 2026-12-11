@@ -12,7 +12,7 @@ Built for **Python 3.12–3.14** using [`modbus-connection`](https://home-assist
 ## Key Capabilities
 
 * **Native `modbus_connection.ModbusUnit` Integration**: Automatically configures hardware message pacing (`set_message_spacing(0.15)`) and per-request timeouts (`require_timeout(2.0)`), while retaining backwards compatibility with legacy async Modbus clients.
-* **Connection Validation (`async_validate()`)**: Fast hardware probe read for setup and reconfiguration flows without caching stale partial registers.
+* **Connection Validation & Auto-Detection (`async_validate()`, `async_detect_board_family()`)**: Fast hardware probe reads for setup/reconfiguration flows and automatic `n273025d` vs `n273025c` board-family detection without caching stale partial registers.
 * **Smart Probe & Register Decoding**: Automatically detects probe presence ($T_2$, $T_3$, relative humidity) and handles modern and legacy register maps seamlessly.
 * **Safe Optional Register Handling**: Transient timeouts or connection errors never permanently skip optional features such as motorized Filomuro flap control (`Register 457`).
 
@@ -20,20 +20,30 @@ Built for **Python 3.12–3.14** using [`modbus-connection`](https://home-assist
 
 ```python
 import asyncio
-from innova_modbus import InnovaBoardFamily, InnovaFancoil, InnovaMode
-from modbus_connection import ModbusSerialParams, get_unit
+from innova_modbus import InnovaFancoil, InnovaMode
+from modbus_connection import ModbusSerialParams
+from modbus_connection.tmodbus import ModbusConnection
 
 
 async def main() -> None:
-    params = ModbusSerialParams.from_url("socket://192.168.1.80:8899")
-    unit = await get_unit(params, unit_id=1)
+    params = ModbusSerialParams(
+        device="socket://192.168.1.80:8899",
+        baudrate=115200,
+        framer="rtu",
+    )
+    conn = ModbusConnection(params)
+    try:
+        unit = conn.for_unit(1)
+        board_family = await InnovaFancoil.async_detect_board_family(unit, slave_id=1)
+        fancoil = InnovaFancoil(unit, slave_id=1, board_family=board_family)
 
-    fancoil = InnovaFancoil(unit, slave_id=1, board_family=InnovaBoardFamily.N273025D)
-    data = await fancoil.async_validate()
-    print(f"Room: {data.room_temperature}°C, Target: {data.target_temperature}°C")
+        data = await fancoil.async_update()
+        print(f"Room: {data.room_temperature}°C, Target: {data.target_temperature}°C")
 
-    await fancoil.async_set_mode(InnovaMode.HEATING)
-    await fancoil.async_set_target_temperature(21.5)
+        await fancoil.async_set_mode(InnovaMode.HEATING)
+        await fancoil.async_set_target_temperature(21.5)
+    finally:
+        await conn.close()
 
 
 asyncio.run(main())
