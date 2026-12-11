@@ -10,7 +10,7 @@
       },
       "serial": {
         "title": "Seriële poort / ESPHome Proxy Instellingen",
-        "description": "Configureer de seriële poort (ESPHome serial proxy of USB RS-485 transceiver) en het Modbus slave-adres.",
+        "description": "Selecteer een lokale seriële poort of ESPHome serial proxy (of voer handmatig een socket-URL in) en het Modbus slave-adres.",
         "data": {
           "serial_port": "Seriële poort / ESPHome Proxy",
           "baudrate": "Baudrate",
@@ -19,8 +19,8 @@
         }
       },
       "tcp": {
-        "title": "Modbus TCP Gateway Instellingen",
-        "description": "Configureer het IP-adres / hostnaam en de poort van de Modbus TCP gateway.",
+        "title": "Modbus RTU-over-TCP Bridge Instellingen",
+        "description": "Configureer het IP-adres / hostnaam en de poort van je ESPHome stream server of RS-485 TCP gateway.",
         "data": {
           "host": "Host / IP-adres",
           "port": "Poort",
@@ -37,14 +37,30 @@
           "slave_id": "Modbus Slave-adres (ID)",
           "board_family": "Innova Modelreeks / Printplaat"
         }
+      },
+      "reconfigure": {
+        "title": "Innova Fancoil Herconfigureren",
+        "description": "Werk de Modbus-verbindingsinstellingen of het modeltype voor deze fancoil bij.",
+        "data": {
+          "host": "Host / IP-adres",
+          "port": "Poort",
+          "serial_port": "Seriële poort / ESPHome Proxy",
+          "baudrate": "Baudrate",
+          "slave_id": "Modbus Slave-adres (ID)",
+          "board_family": "Innova Modelreeks / Printplaat"
+        }
       }
     },
     "error": {
       "cannot_connect": "Kan geen verbinding maken met het Modbus-apparaat. Controleer de bekabeling, polariteit (A/B) en het slave-adres.",
+      "device_in_use": "Deze Modbus-verbinding is al in gebruik met andere verbindingsinstellingen (bijv. een andere baudrate).",
       "unknown": "Onverwachte fout opgetreden."
     },
     "abort": {
-      "already_configured": "Dit Innova Fancoil apparaat is al geconfigureerd."
+      "already_configured": "Dit Innova Fancoil apparaat is al geconfigureerd.",
+      "not_innova_device": "Het gevonden apparaat identificeert zich niet als een Innova fancoil proxy.",
+      "reconfigure_failed": "Herconfiguratie mislukt omdat de configuratie-ingang niet gevonden is.",
+      "reconfigure_successful": "Innova Fancoil verbindingsinstellingen bijgewerkt."
     }
   },
   "options": {
@@ -54,6 +70,30 @@
         "data": {
           "scan_interval": "Update-interval (seconden)"
         }
+      }
+    }
+  },
+  "selector": {
+    "connection_type": {
+      "options": {
+        "tcp": "Modbus RTU-over-TCP Netwerkbridge (ESPHome Stream Server, Poort 8899) [Aanbevolen]",
+        "serial": "Seriële poort / ESPHome Native Serial Proxy (USB of RS-485 op afstand)"
+      }
+    },
+    "board_family": {
+      "options": {
+        "auto": "Automatisch detecteren (Aanbevolen)",
+        "n273025d": "Modern (OSMO, AirLeaf, FÄRNA, Filomuro M7/PU)",
+        "n273025c": "Legacy / Bridge (Filoterra, INN-FR-B32)"
+      }
+    },
+    "baudrate": {
+      "options": {
+        "9600": "9600 (Standaard)",
+        "19200": "19200",
+        "38400": "38400",
+        "57600": "57600",
+        "115200": "115200"
       }
     }
   },
@@ -88,10 +128,32 @@
         "name": "Diagnostiek"
       },
       "status_description": {
-        "name": "Bedrijfsstatus"
+        "name": "Bedrijfsstatus",
+        "state": {
+          "standby": "Standby",
+          "antifreeze": "Vorstbeveiliging",
+          "cooling_waiting_water": "Koelen (Wachten op water)",
+          "heating_waiting_water": "Verwarmen (Wachten op water)",
+          "idle_waiting_water": "Inactief (Wachten op water)",
+          "cooling": "Koelen",
+          "heating": "Verwarmen",
+          "idle": "Inactief"
+        }
       },
       "fan_status_description": {
-        "name": "Ventilatorstatus"
+        "name": "Ventilatorstatus",
+        "state": {
+          "stopped_standby": "Gestopt (Standby)",
+          "running_antifreeze": "Draait (Vorstbeveiliging)",
+          "stopped_water_cooling": "Gestopt (Watertemperatuur ongeschikt om te koelen)",
+          "stopped_water_heating": "Gestopt (Watertemperatuur ongeschikt om te verwarmen)",
+          "stopped_water_t2": "Gestopt (Onvoldoende aanvoerwater T2)",
+          "stopped_water_t3": "Gestopt (Onvoldoende wisselaarwater T3)",
+          "stopped_water_trend": "Gestopt (Onvoldoende watertemperatuurverloop)",
+          "stopped_water_safety": "Gestopt (Ongeschikt water / veiligheidsvertraging)",
+          "running": "Draait",
+          "stopped_target_reached": "Gestopt (Doeltemperatuur bereikt)"
+        }
       },
       "firmware_release": {
         "name": "Firmwareversie"
@@ -123,14 +185,27 @@
       },
       "flap_swing": {
         "name": "Lamel zwenkfunctie"
+      },
+      "web_setpoint_restriction": {
+        "name": "Web Setpointgrenzen Afdwingen"
       }
     },
     "select": {
       "fan_speed_select": {
-        "name": "Ventilatorsnelheid"
+        "name": "Ventilatorsnelheid",
+        "state": {
+          "auto": "Auto",
+          "night": "Nacht (Stil)",
+          "max": "Max (Boost)"
+        }
       },
       "seasonal_mode_select": {
-        "name": "Bedrijfsmodus"
+        "name": "Bedrijfsmodus",
+        "state": {
+          "auto": "Auto",
+          "heating": "Verwarmen",
+          "cooling": "Koelen"
+        }
       },
       "flap_position_select": {
         "name": "Lamelpositie",
@@ -190,6 +265,62 @@
       "filter_cleaning_required": "Innova Fancoil filterreiniging vereist",
       "window_opened": "Innova Fancoil raamcontact geopend",
       "window_closed": "Innova Fancoil raamcontact gesloten"
+    }
+  },
+  "services": {
+    "set_supervisor_mode": {
+      "name": "Supervisor-modus instellen",
+      "description": "Schakel de externe supervisor-modus in of uit om het lokale bedieningspaneel te vergrendelen.",
+      "fields": {
+        "enabled": {
+          "name": "Ingeschakeld",
+          "description": "Of de externe supervisor-modus moet worden ingeschakeld of uitgeschakeld."
+        }
+      }
+    },
+    "set_room_temperature_offset": {
+      "name": "Kamertemperatuur kalibratie-offset instellen",
+      "description": "Stel de kalibratie-offset in voor de T1 kamertemperatuursensor.",
+      "fields": {
+        "offset": {
+          "name": "Offset",
+          "description": "Temperatuur kalibratie-offset in graden Celsius (-1.2 tot +1.2 °C)."
+        }
+      }
+    },
+    "set_keypad_lock": {
+      "name": "Toetsvergrendeling instellen",
+      "description": "Vergrendel of ontgrendel het fysieke aanraakscherm op het toestel.",
+      "fields": {
+        "locked": {
+          "name": "Vergrendeld",
+          "description": "Of het fysieke aanraakscherm vergrendeld of ontgrendeld moet zijn."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "communication_error": {
+      "message": "Communicatie met Innova Fancoil mislukt: {error}"
+    },
+    "connection_in_use": {
+      "message": "Modbus-verbinding is al in gebruik met andere instellingen: {error}"
+    },
+    "command_failed": {
+      "message": "Versturen van commando naar Innova Fancoil mislukt: {error}"
+    },
+    "invalid_option": {
+      "message": "Niet-ondersteunde optie {option} geselecteerd."
+    }
+  },
+  "issues": {
+    "filter_cleaning_required": {
+      "title": "Luchtfilter reiniging vereist voor {name}",
+      "description": "De Innova fancoil controller voor {name} meldt dat het luchtfilter gereinigd moet worden. Reinig of vervang het filter volgens de instructies van de fabrikant."
+    },
+    "hardware_fault": {
+      "title": "Hardwarestoring gemeld voor {name}",
+      "description": "De Innova fancoil controller voor {name} meldt een actieve storing: {fault}. Controleer de sensoren, watertoevoer en Modbus-bekabeling."
     }
   }
 }

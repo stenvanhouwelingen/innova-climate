@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "innova-modbus"
-version = "0.2.0"
+version = "0.3.0"
 description = "Standalone asynchronous Python library for Innova Fancoils over Modbus RTU / TCP"
 readme = "README.md"
 authors = [
@@ -12,19 +12,38 @@ authors = [
 ]
 license = { text = "MIT" }
 requires-python = ">=3.12"
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Typing :: Typed",
+]
 dependencies = [
-  "modbus-connection>=0.1.0",
-  "pydantic>=2.0.0",
+  "modbus-connection>=4.12.0",
 ]
 
 [project.optional-dependencies]
+tmodbus = [
+  "modbus-connection[tmodbus]>=4.12.0",
+]
+pymodbus = [
+  "modbus-connection[pymodbus]>=4.12.0",
+]
 test = [
   "pytest>=8.0.0",
   "pytest-asyncio>=0.23.0",
+  "modbus-connection>=4.12.0",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+innova_modbus = ["py.typed"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

@@ -67,20 +67,25 @@ Instead of compiling and uploading heavy C++ code to individual microcontrollers
 
 ---
 
-## 5. Adding the Integration in Home Assistant
+## 5. Adding & Reconfiguring the Integration in Home Assistant
 
 1. In Home Assistant, navigate to **Settings** $\rightarrow$ **Devices & Services** $\rightarrow$ **Add Integration**.
-2. Search for **Innova Fancoil Climate Control**.
+2. Search for **Innova Fancoil Climate Control** (or confirm an auto-discovered ESPHome bridge notification).
 3. Choose your connection type:
-   * **Modbus TCP / Network Bridge (Recommended)**:
-     * **Host**: `192.168.1.80` (or your device hostname/IP)
+   * **Modbus TCP / Network Bridge (RTU-over-TCP, Port 8899)**:
+     * **Host**: `192.168.1.80` (or your bridge hostname/IP)
      * **Port**: `8899` (default for ESPHome Stream Server)
-     * **Slave ID**: `1`
+     * **Slave ID**: `1` (or the DIP/register Modbus address of that unit)
      * **Board Family**: `Modern (OSMO, AirLeaf, FÄRNA, Filomuro M7/PU)` or `Legacy (Filoterra, INN-FR-B32)`
-   * **Physical Serial Port**:
-     * Select your USB RS-485 transceiver device from the drop-down.
-     * Set Baud Rate to `9600`.
-4. Click **Submit**. Your fancoil climate entity and all sensors will be created automatically!
+   * **Serial Port / ESPHome Native Serial Proxy (`SerialPortSelector`)**:
+     * Select your local USB RS-485 adapter **or** an ESPHome device running `serial_proxy` (`serialx`) directly from the native Home Assistant serial port selector.
+     * Set Baud Rate to `9600` (`4800`, `9600`, `19200`, or `38400` supported), enter the Slave ID, and choose the Board Family.
+4. Click **Submit**. Your fancoil climate entity and all entities will be created automatically!
+
+> [!TIP]
+> **Multiple Fancoils on One RS-485 Bus & Reconfigure Support**:
+> Because the integration shares Home Assistant's built-in `modbus` bus (`async_get_unit`), you can add multiple fancoil entries targeting the same serial port or TCP bridge host with different Slave IDs (e.g. `1`, `2`, `3`).
+> You can also change connection details or switch the **Board Family** later without removing entities via **Device Menu** $\rightarrow$ **Reconfigure**.
 
 ---
 

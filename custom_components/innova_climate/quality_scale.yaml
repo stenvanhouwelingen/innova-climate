@@ -1,0 +1,172 @@
+# Self-assessed Home Assistant Integration Quality Scale checklist for custom integration tracking.
+# Note: Hassfest skips quality_scale.yaml validation for custom integrations; this serves as a living engineering checklist.
+rules:
+  # Bronze
+  action-setup:
+    status: done
+    comment: Actions are registered in async_setup via service.async_register_platform_entity_service.
+  appropriate-polling:
+    status: done
+    comment: Uses DataUpdateCoordinator with configurable scan_interval and fast/slow register batching.
+  brands:
+    status: done
+    comment: High-DPI icon and logo assets are bundled in custom_components/innova_climate/brand/.
+  common-modules:
+    status: done
+    comment: Shared base entity, coordinator, helper, and service modules are separated cleanly.
+  config-flow:
+    status: done
+    comment: Full UI config flow supporting Zeroconf discovery, TCP, Serial/serial_proxy, Options, and Reconfigure.
+  config-flow-test-coverage:
+    status: done
+    comment: Covered in tests/test_config_flow.py (TCP, serial, device_in_use, auto-detect, Zeroconf, reconfigure, options).
+  dependency-transparency:
+    status: done
+    comment: Relies on Home Assistant core modbus/usb dependencies and bundled typed innova_modbus module.
+  docs-actions:
+    status: done
+    comment: Custom entity actions are documented in README.md and services.yaml/translations.
+  docs-conditions:
+    status: exempt
+    comment: Integration provides device triggers and entities, no custom platform conditions.
+  docs-high-level-description:
+    status: done
+    comment: Documented in README.md and docs/wiki/.
+  docs-installation-instructions:
+    status: done
+    comment: Documented in README.md and Chapter 8 of the technical wiki.
+  docs-removal-instructions:
+    status: exempt
+    comment: Standard UI integration removal; async_remove_entry cleans up active repair issues.
+  docs-triggers:
+    status: done
+    comment: Device triggers are translated and verified in tests/test_device_trigger.py.
+  entity-event-setup:
+    status: done
+    comment: Uses async_added_to_hass with async_on_remove for event entity callbacks and connection_lost unsubs.
+  entity-unique-id:
+    status: done
+    comment: Every entity has a deterministic unique_id scoped by entry_id and slave_id.
+  has-entity-name:
+    status: done
+    comment: Base InnovaEntity sets _attr_has_entity_name = True and uses translation keys.
+  runtime-data:
+    status: done
+    comment: Uses ConfigEntry[InnovaDataUpdateCoordinator] via entry.runtime_data.
+  test-before-configure:
+    status: done
+    comment: Config flow validates hardware connectivity via async_get_temporary_unit before creating entries.
+  test-before-setup:
+    status: done
+    comment: async_setup_entry awaits coordinator.async_config_entry_first_refresh().
+  unique-config-entry:
+    status: done
+    comment: Unique IDs prevent duplicate setup for the same Modbus endpoint and slave ID.
+
+  # Silver
+  action-exceptions:
+    status: done
+    comment: Write commands raise HomeAssistantError on Modbus failures and ServiceValidationError on invalid options.
+  config-entry-unloading:
+    status: done
+    comment: Platforms unload cleanly and cancel pending debounced refresh timers and connection_lost listeners.
+  docs-configuration-parameters:
+    status: done
+    comment: Configuration and options parameters are documented in README.md and Chapter 8.
+  docs-installation-parameters:
+    status: done
+    comment: Host, port, serial port, baudrate, slave_id, and board_family parameters are documented.
+  entity-unavailable:
+    status: done
+    comment: Coordinator marks entities unavailable on poll failures and immediately via on_connection_lost.
+  integration-owner:
+    status: done
+    comment: Codeowner @stenvanhouwelingen is listed in manifest.json.
+  log-when-unavailable:
+    status: done
+    comment: Handled once on state transitions by DataUpdateCoordinator and async_set_update_error.
+  parallel-updates:
+    status: done
+    comment: PARALLEL_UPDATES is explicitly set on all 8 platforms (1 writable, 0 read-only/event).
+  reauthentication-flow:
+    status: exempt
+    comment: Local Modbus devices use no credentials or authentication tokens.
+  test-coverage:
+    status: done
+    comment: Integration test suite covers init/unload, entities, actions, diagnostics, triggers, and config flows.
+
+  # Gold
+  devices:
+    status: done
+    comment: Registers devices via DeviceInfo with manufacturer, model, sw_version, hw_version, and configuration_url.
+  diagnostics:
+    status: done
+    comment: Diagnostics redacts sensitive host and serial_port connection fields.
+  discovery:
+    status: done
+    comment: Zeroconf discovers ESPHome bridges matching innova*.
+  discovery-update-info:
+    status: done
+    comment: Rediscovering the same MAC address updates the entry host/unique_id and schedules reload.
+  docs-data-update:
+    status: done
+    comment: Polling interval and debounced post-write refresh behavior are documented.
+  docs-examples:
+    status: done
+    comment: Includes ESPHome proxy examples and Python library usage examples.
+  docs-known-limitations:
+    status: done
+    comment: Documents 3-register read limit, RS-485 A/B polarity crossing, and board family differences.
+  docs-supported-devices:
+    status: done
+    comment: Documents supported Innova fancoil series and control boards in README.md and docs/wiki/.
+  docs-supported-functions:
+    status: done
+    comment: Entities, actions, and hardware feature flags are documented in Chapter 8.
+  docs-troubleshooting:
+    status: done
+    comment: Covers wiring polarity, probe detection, and Modbus communication troubleshooting.
+  docs-use-cases:
+    status: done
+    comment: Covers Filomuro louver control, supervisor mode, and heat pump low-temp thresholds.
+  dynamic-devices:
+    status: exempt
+    comment: Single fancoil unit per config entry; multiple units on one bus share the core Modbus unit.
+  entity-category:
+    status: done
+    comment: Configuration and diagnostic entities use EntityCategory.CONFIG / EntityCategory.DIAGNOSTIC.
+  entity-device-class:
+    status: done
+    comment: Temperature, delta, humidity, enum status, problem, window, connectivity, and event classes configured.
+  entity-disabled-by-default:
+    status: done
+    comment: Advanced setpoint bounds, setpoint restriction switch, and flap swing switch default to disabled.
+  entity-translations:
+    status: done
+    comment: Entities, enum states, selectors, actions, and events use translation keys in en.json and nl.json.
+  exception-translations:
+    status: done
+    comment: UpdateFailed and HomeAssistantError/ServiceValidationError exceptions use translation keys.
+  icon-translations:
+    status: done
+    comment: All entity and service icons are defined in icons.json with Hassfest compliance.
+  reconfiguration-flow:
+    status: done
+    comment: async_step_reconfigure supports updating connection parameters, slave_id, and board_family.
+  repair-issues:
+    status: done
+    comment: Automatically raises and clears repair issues for filter cleaning (bit 10) and active hardware faults.
+  stale-devices:
+    status: exempt
+    comment: Single device per config entry removed cleanly when entry is deleted.
+
+  # Platinum
+  async-dependency:
+    status: done
+    comment: Built natively on async modbus-connection and asyncio.
+  inject-websession:
+    status: exempt
+    comment: Communicates over Modbus RTU / RTU-over-TCP rather than HTTP sessions.
+  strict-typing:
+    status: done
+    comment: Checked with strict mypy across custom_components/innova_climate and innova_modbus/src.

@@ -2,6 +2,7 @@
 # Build and temporary files
 **/.esphome/
 **/secrets.yaml
+test_*.yaml
 
 # OS and IDE files
 **/.DS_Store
@@ -12,8 +13,11 @@
 **/__pycache__/
 **/*.py[cod]
 *$py.class
+**/.mypy_cache/
 **/.ruff_cache/
 **/.pytest_cache/
+.venv/
+.venv*/
 
 # Local reference manuals and scratch artifacts
 *.pdf

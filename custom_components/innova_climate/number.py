@@ -12,14 +12,15 @@ from homeassistant.components.number import (
     NumberEntityDescription,
     NumberMode,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .coordinator import InnovaDataUpdateCoordinator
+from .coordinator import InnovaConfigEntry, InnovaDataUpdateCoordinator
 from .entity import InnovaEntity
 from .innova_modbus import InnovaData, InnovaFancoil
+
+PARALLEL_UPDATES = 1
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -34,7 +35,7 @@ NUMBER_DESCRIPTIONS: tuple[InnovaNumberEntityDescription, ...] = (
     InnovaNumberEntityDescription(
         key="t1_sensor_offset",
         translation_key="t1_sensor_offset",
-        device_class=NumberDeviceClass.TEMPERATURE,
+        device_class=NumberDeviceClass.TEMPERATURE_DELTA,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         native_min_value=-1.2,
         native_max_value=1.2,
@@ -103,11 +104,11 @@ NUMBER_DESCRIPTIONS: tuple[InnovaNumberEntityDescription, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: InnovaConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Innova Climate number entities."""
-    coordinator: InnovaDataUpdateCoordinator = entry.runtime_data
+    coordinator = entry.runtime_data
     async_add_entities(
         InnovaNumberEntity(coordinator, description)
         for description in NUMBER_DESCRIPTIONS
@@ -135,5 +136,6 @@ class InnovaNumberEntity(InnovaEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         """Set new value."""
-        await self.entity_description.set_fn(self.coordinator.device, value)
-        await self.coordinator.async_notify_write()
+        await self._async_execute_command(
+            self.entity_description.set_fn(self.coordinator.device, value)
+        )

@@ -1,15 +1,15 @@
 substitutions:
-  name: "innova-nanoc6-attic"
-  friendly_name: "Innova Attic Serial Proxy"
+  name: "innova-nanoc6-proxy"
+  friendly_name: "Innova NanoC6 Serial Proxy"
 
 esphome:
   name: "${name}"
   friendly_name: "${friendly_name}"
-  min_version: 2026.8.0
+  min_version: 2026.11.0
   name_add_mac_suffix: true
   project:
     name: "stenvanhouwelingen.innova-serial-proxy-nanoc6"
-    version: "1.0.0"
+    version: "2.0.0"
 
 esp32:
   board: esp32-c6-devkitm-1
@@ -28,12 +28,14 @@ ota:
   - platform: esphome
     password: !secret ota_password
 
+safe_mode:
+
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
   fast_connect: true
   ap:
-    ssid: "Attic Proxy Fallback"
+    ssid: "Innova NanoC6 Proxy Fallback"
     password: !secret fallback_ap_password
 
 captive_portal:
@@ -66,7 +68,7 @@ uart:
 # =========================================================================
 # DUAL-MODE MODBUS BRIDGE:
 # 1. Direct TCP Socket Stream Server on Port 8899 (Modbus RTU-over-TCP)
-# 2. Native ESPHome Serial Proxy over API
+# 2. Native ESPHome Serial Proxy over API (compatible with Home Assistant SerialPortSelector)
 # =========================================================================
 external_components:
   - source: github://oxan/esphome-stream-server
@@ -77,6 +79,6 @@ stream_server:
   port: 8899
 
 serial_proxy:
-  - name: "Innova Attic Fancoil Port"
+  - name: "Innova Fancoil Serial Port"
     port_type: RS485
     uart_id: modbus_uart

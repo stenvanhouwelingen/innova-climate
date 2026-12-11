@@ -10,14 +10,15 @@ from homeassistant.components.switch import (
     SwitchEntity,
     SwitchEntityDescription,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .coordinator import InnovaDataUpdateCoordinator
+from .coordinator import InnovaConfigEntry, InnovaDataUpdateCoordinator
 from .entity import InnovaEntity
 from .innova_modbus import InnovaBoardFamily, InnovaData, InnovaFancoil
+
+PARALLEL_UPDATES = 1
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -32,7 +33,6 @@ SWITCH_DESCRIPTIONS: tuple[InnovaSwitchEntityDescription, ...] = (
     InnovaSwitchEntityDescription(
         key="supervisor_mode",
         translation_key="supervisor_mode",
-        icon="mdi:shield-account",
         entity_category=EntityCategory.CONFIG,
         is_on_fn=lambda data: data.supervisor_mode,
         set_fn=lambda device, val: device.async_set_supervisor_mode(val),
@@ -40,7 +40,6 @@ SWITCH_DESCRIPTIONS: tuple[InnovaSwitchEntityDescription, ...] = (
     InnovaSwitchEntityDescription(
         key="keypad_lock",
         translation_key="keypad_lock",
-        icon="mdi:lock",
         entity_category=EntityCategory.CONFIG,
         is_on_fn=lambda data: data.keypad_locked,
         set_fn=lambda device, val: device.async_set_keypad_lock(val),
@@ -48,7 +47,6 @@ SWITCH_DESCRIPTIONS: tuple[InnovaSwitchEntityDescription, ...] = (
     InnovaSwitchEntityDescription(
         key="web_led_off",
         translation_key="web_led_off",
-        icon="mdi:led-off",
         entity_category=EntityCategory.CONFIG,
         is_on_fn=lambda data: data.web_led_off,
         set_fn=lambda device, val: device.async_set_led_off(val),
@@ -56,22 +54,29 @@ SWITCH_DESCRIPTIONS: tuple[InnovaSwitchEntityDescription, ...] = (
     InnovaSwitchEntityDescription(
         key="flap_swing",
         translation_key="flap_swing",
-        icon="mdi:weather-windy",
         entity_category=EntityCategory.CONFIG,
         entity_registry_enabled_default=False,
         is_on_fn=lambda data: data.flap_swing,
         set_fn=lambda device, val: device.async_set_flap_swing(val),
+    ),
+    InnovaSwitchEntityDescription(
+        key="web_setpoint_restriction",
+        translation_key="web_setpoint_restriction",
+        entity_category=EntityCategory.CONFIG,
+        entity_registry_enabled_default=False,
+        is_on_fn=lambda data: data.web_enable_setpoint_restriction,
+        set_fn=lambda device, val: device.async_set_setpoint_restriction(val),
     ),
 )
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: InnovaConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Innova Climate switch entities."""
-    coordinator: InnovaDataUpdateCoordinator = entry.runtime_data
+    coordinator = entry.runtime_data
     entities: list[InnovaSwitchEntity] = []
     for description in SWITCH_DESCRIPTIONS:
         if (
@@ -104,10 +109,12 @@ class InnovaSwitchEntity(InnovaEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the switch on."""
-        await self.entity_description.set_fn(self.coordinator.device, True)
-        await self.coordinator.async_notify_write()
+        await self._async_execute_command(
+            self.entity_description.set_fn(self.coordinator.device, True)
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the switch off."""
-        await self.entity_description.set_fn(self.coordinator.device, False)
-        await self.coordinator.async_notify_write()
+        await self._async_execute_command(
+            self.entity_description.set_fn(self.coordinator.device, False)
+        )

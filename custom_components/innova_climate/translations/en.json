@@ -10,7 +10,7 @@
       },
       "serial": {
         "title": "Serial / ESPHome Proxy Settings",
-        "description": "Configure the serial port (ESPHome serial proxy or USB RS-485 transceiver) and Modbus slave ID.",
+        "description": "Select a local serial port or ESPHome serial proxy (or enter a socket URL manually), plus the Modbus slave ID.",
         "data": {
           "serial_port": "Serial Port / ESPHome Proxy",
           "baudrate": "Baud Rate",
@@ -19,8 +19,8 @@
         }
       },
       "tcp": {
-        "title": "Modbus TCP Gateway Settings",
-        "description": "Configure the IP address / hostname and port of your Modbus TCP bridge.",
+        "title": "Modbus RTU-over-TCP Bridge Settings",
+        "description": "Configure the IP address / hostname and port of your ESPHome stream server or RS-485 TCP bridge.",
         "data": {
           "host": "Host / IP Address",
           "port": "Port",
@@ -37,14 +37,30 @@
           "slave_id": "Modbus Slave Address (ID)",
           "board_family": "Innova Board Family"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Innova Fancoil",
+        "description": "Update the Modbus connection settings or board family for this fancoil.",
+        "data": {
+          "host": "Host / IP Address",
+          "port": "Port",
+          "serial_port": "Serial Port / ESPHome Proxy",
+          "baudrate": "Baud Rate",
+          "slave_id": "Modbus Slave Address (ID)",
+          "board_family": "Innova Board Family"
+        }
       }
     },
     "error": {
       "cannot_connect": "Failed to connect to the Modbus device. Please verify wiring, polarity (A/B), and slave address.",
+      "device_in_use": "This Modbus link is already in use with conflicting link settings (e.g. baud rate).",
       "unknown": "Unexpected error occurred."
     },
     "abort": {
-      "already_configured": "This Innova Fancoil device is already configured."
+      "already_configured": "This Innova Fancoil device is already configured.",
+      "not_innova_device": "The discovered device does not identify as an Innova fancoil proxy.",
+      "reconfigure_failed": "Reconfiguration failed because the config entry could not be found.",
+      "reconfigure_successful": "Innova Fancoil connection settings updated."
     }
   },
   "options": {
@@ -54,6 +70,30 @@
         "data": {
           "scan_interval": "Polling Interval (seconds)"
         }
+      }
+    }
+  },
+  "selector": {
+    "connection_type": {
+      "options": {
+        "tcp": "Modbus RTU-over-TCP Network Bridge (ESPHome Stream Server, Port 8899) [Recommended]",
+        "serial": "Serial Port / ESPHome Native Serial Proxy (USB or Remote RS-485)"
+      }
+    },
+    "board_family": {
+      "options": {
+        "auto": "Auto-detect (Recommended)",
+        "n273025d": "Modern (OSMO, AirLeaf, FÄRNA, Filomuro M7/PU)",
+        "n273025c": "Legacy / Bridge (Filoterra, INN-FR-B32)"
+      }
+    },
+    "baudrate": {
+      "options": {
+        "9600": "9600 (Standard)",
+        "19200": "19200",
+        "38400": "38400",
+        "57600": "57600",
+        "115200": "115200"
       }
     }
   },
@@ -88,10 +128,32 @@
         "name": "Diagnostics"
       },
       "status_description": {
-        "name": "Operating Status"
+        "name": "Operating Status",
+        "state": {
+          "standby": "Standby",
+          "antifreeze": "Antifreeze protection",
+          "cooling_waiting_water": "Cooling (Waiting for water)",
+          "heating_waiting_water": "Heating (Waiting for water)",
+          "idle_waiting_water": "Idle (Waiting for water)",
+          "cooling": "Cooling",
+          "heating": "Heating",
+          "idle": "Idle"
+        }
       },
       "fan_status_description": {
-        "name": "Fan Status"
+        "name": "Fan Status",
+        "state": {
+          "stopped_standby": "Stopped (Standby)",
+          "running_antifreeze": "Running (Antifreeze)",
+          "stopped_water_cooling": "Stopped (Water unsuitable for cooling)",
+          "stopped_water_heating": "Stopped (Water unsuitable for heating)",
+          "stopped_water_t2": "Stopped (Inadequate Inlet T2 temp)",
+          "stopped_water_t3": "Stopped (Inadequate Coil T3 temp)",
+          "stopped_water_trend": "Stopped (Inadequate water temp trend)",
+          "stopped_water_safety": "Stopped (Unsuitable water / safety delay)",
+          "running": "Running",
+          "stopped_target_reached": "Stopped (Target reached)"
+        }
       },
       "firmware_release": {
         "name": "Firmware Version"
@@ -123,14 +185,27 @@
       },
       "flap_swing": {
         "name": "Flap Swing"
+      },
+      "web_setpoint_restriction": {
+        "name": "Enforce Web Setpoint Limits"
       }
     },
     "select": {
       "fan_speed_select": {
-        "name": "Fan Speed"
+        "name": "Fan Speed",
+        "state": {
+          "auto": "Auto",
+          "night": "Night (Silent)",
+          "max": "Max (Boost)"
+        }
       },
       "seasonal_mode_select": {
-        "name": "Seasonal Mode"
+        "name": "Seasonal Mode",
+        "state": {
+          "auto": "Auto",
+          "heating": "Heating",
+          "cooling": "Cooling"
+        }
       },
       "flap_position_select": {
         "name": "Flap Position",
@@ -190,6 +265,62 @@
       "filter_cleaning_required": "Innova Fancoil air filter maintenance required",
       "window_opened": "Innova Fancoil window contact opened",
       "window_closed": "Innova Fancoil window contact closed"
+    }
+  },
+  "services": {
+    "set_supervisor_mode": {
+      "name": "Set remote supervisor mode",
+      "description": "Enable or disable remote supervisor mode, locking local on-board panel controls.",
+      "fields": {
+        "enabled": {
+          "name": "Enabled",
+          "description": "Whether remote supervisor mode should be enabled or disabled."
+        }
+      }
+    },
+    "set_room_temperature_offset": {
+      "name": "Set room temperature calibration offset",
+      "description": "Set the calibration offset for the T1 room air temperature sensor.",
+      "fields": {
+        "offset": {
+          "name": "Offset",
+          "description": "Temperature calibration offset in degrees Celsius (-1.2 to +1.2 °C)."
+        }
+      }
+    },
+    "set_keypad_lock": {
+      "name": "Set keypad lock",
+      "description": "Lock or unlock the physical on-board touch panel.",
+      "fields": {
+        "locked": {
+          "name": "Locked",
+          "description": "Whether the physical touch keypad should be locked or unlocked."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "communication_error": {
+      "message": "Failed to communicate with Innova Fancoil: {error}"
+    },
+    "connection_in_use": {
+      "message": "Modbus link is already in use with conflicting settings: {error}"
+    },
+    "command_failed": {
+      "message": "Failed to send command to Innova Fancoil: {error}"
+    },
+    "invalid_option": {
+      "message": "Unsupported option {option} selected."
+    }
+  },
+  "issues": {
+    "filter_cleaning_required": {
+      "title": "Air filter cleaning required on {name}",
+      "description": "The Innova fancoil controller for {name} reports that the air filter needs cleaning. Clean or replace the filter according to the manufacturer's instructions."
+    },
+    "hardware_fault": {
+      "title": "Hardware fault reported on {name}",
+      "description": "The Innova fancoil controller for {name} is reporting an active fault: {fault}. Inspect the unit probes, water supply, and Modbus wiring."
     }
   }
 }

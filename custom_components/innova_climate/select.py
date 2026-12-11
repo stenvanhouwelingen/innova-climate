@@ -10,12 +10,13 @@ from homeassistant.components.select import (
     SelectEntity,
     SelectEntityDescription,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .coordinator import InnovaDataUpdateCoordinator
+from .const import DOMAIN
+from .coordinator import InnovaConfigEntry, InnovaDataUpdateCoordinator
 from .entity import InnovaEntity
 from .innova_modbus import (
     InnovaBoardFamily,
@@ -25,6 +26,8 @@ from .innova_modbus import (
     InnovaFlapMode,
     InnovaMode,
 )
+
+PARALLEL_UPDATES = 1
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -42,14 +45,18 @@ SELECT_DESCRIPTIONS: tuple[InnovaSelectEntityDescription, ...] = (
         options=[InnovaFanSpeed.AUTO, InnovaFanSpeed.NIGHT, InnovaFanSpeed.MAX],
         entity_category=EntityCategory.CONFIG,
         current_option_fn=lambda data: str(data.fan_speed),
-        set_option_fn=lambda device, opt: device.async_set_fan_speed(InnovaFanSpeed(opt)),
+        set_option_fn=lambda device, opt: device.async_set_fan_speed(
+            InnovaFanSpeed(opt)
+        ),
     ),
     InnovaSelectEntityDescription(
         key="seasonal_mode_select",
         translation_key="seasonal_mode_select",
         options=[InnovaMode.AUTO, InnovaMode.HEATING, InnovaMode.COOLING],
         entity_category=EntityCategory.CONFIG,
-        current_option_fn=lambda data: str(data.mode) if data.mode != InnovaMode.OFF else str(InnovaMode.AUTO),
+        current_option_fn=lambda data: (
+            str(data.mode) if data.mode != InnovaMode.OFF else str(InnovaMode.AUTO)
+        ),
         set_option_fn=lambda device, opt: device.async_set_mode(InnovaMode(opt)),
     ),
     InnovaSelectEntityDescription(
@@ -64,18 +71,20 @@ SELECT_DESCRIPTIONS: tuple[InnovaSelectEntityDescription, ...] = (
         ],
         entity_category=EntityCategory.CONFIG,
         current_option_fn=lambda data: str(data.flap_mode),
-        set_option_fn=lambda device, opt: device.async_set_flap_mode(InnovaFlapMode(opt)),
+        set_option_fn=lambda device, opt: device.async_set_flap_mode(
+            InnovaFlapMode(opt)
+        ),
     ),
 )
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: InnovaConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Innova Climate select entities."""
-    coordinator: InnovaDataUpdateCoordinator = entry.runtime_data
+    coordinator = entry.runtime_data
     entities: list[InnovaSelectEntity] = []
     for description in SELECT_DESCRIPTIONS:
         if (
@@ -108,5 +117,13 @@ class InnovaSelectEntity(InnovaEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Change selected option."""
-        await self.entity_description.set_option_fn(self.coordinator.device, option)
-        await self.coordinator.async_notify_write()
+        options = self.entity_description.options or []
+        if option not in options:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_option",
+                translation_placeholders={"option": option},
+            )
+        await self._async_execute_command(
+            self.entity_description.set_option_fn(self.coordinator.device, option)
+        )

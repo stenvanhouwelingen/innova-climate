@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.event import (
     EventEntity,
     EventEntityDescription,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .coordinator import InnovaDataUpdateCoordinator
+from .coordinator import InnovaConfigEntry, InnovaDataUpdateCoordinator
 from .entity import InnovaEntity
+
+PARALLEL_UPDATES = 0
 
 EVENT_TYPES = [
     "alarm",
@@ -32,11 +35,11 @@ EVENT_DESCRIPTION = EventEntityDescription(
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: InnovaConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Innova Climate event entities."""
-    coordinator: InnovaDataUpdateCoordinator = entry.runtime_data
+    coordinator = entry.runtime_data
     async_add_entities([InnovaAlarmEventEntity(coordinator, EVENT_DESCRIPTION)])
 
 
@@ -62,7 +65,7 @@ class InnovaAlarmEventEntity(InnovaEntity, EventEntity):
         )
 
     @callback
-    def _handle_event(self, event_type: str, event_data: dict) -> None:
+    def _handle_event(self, event_type: str, event_data: dict[str, Any]) -> None:
         """Trigger event entity in Home Assistant."""
         if event_type in EVENT_TYPES:
             self._trigger_event(event_type, event_data)
